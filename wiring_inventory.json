@@ -1,0 +1,123 @@
+{
+  "meta": {
+    "generated": "2026-06-09",
+    "scope": "Hermes Agent local fork only",
+    "excludes": ["Cortex", "Rootlyze"]
+  },
+  "inventory": [
+    {
+      "feature": "manus_ai",
+      "status": "UNUSED",
+      "files": [
+        "/home/hermes/manus-bridge.py",
+        "/home/hermes/.hermes/skills/autonomous-ai-agents/manus-ai/SKILL.md"
+      ],
+      "call_sites": [],
+      "config_path": null,
+      "notes": "Bridge script exists. CLI symlink broken (target manus.sh missing). Zero Hermes agent integration — no tool, no subprocess, no config.",
+      "fix_effort": "LOW for CLI wrapper fix (symlink or alias). MEDIUM for full agent tool integration."
+    },
+    {
+      "feature": "deep_web_search",
+      "status": "PHANTOM",
+      "files": [],
+      "call_sites": [],
+      "config_path": null,
+      "notes": "Zero references anywhere in codebase, config, or skills."
+    },
+    {
+      "feature": "hypothesis_engine",
+      "status": "UNUSED",
+      "files": [
+        "agent/hypothesis_engine.py"
+      ],
+      "call_sites": [],
+      "config_path": null,
+      "notes": "636 lines, stdlib only, no entry point. Hardcodes agent/coordinator.py as patch target (PHANTOM). References _coordinator_active, executor.chat(), _execute_direct, _execute_with_plan — functions in non-existent coordinator module.",
+      "broken_dependencies": ["agent/coordinator.py"]
+    },
+    {
+      "feature": "patch_synthesis",
+      "status": "UNUSED",
+      "files": [
+        "agent/patch_synthesis.py"
+      ],
+      "call_sites": [],
+      "config_path": null,
+      "notes": "608 lines, stdlib only, no entry point. 5 patch variants all diff against agent/coordinator.py (PHANTOM). Needs coordinator module or different target to function.",
+      "broken_dependencies": ["agent/coordinator.py"]
+    },
+    {
+      "feature": "oracle_gate",
+      "status": "PHANTOM",
+      "files": [],
+      "call_sites": [],
+      "config_path": null,
+      "notes": "Zero references in .py files, config, or docs. Only 'oracle' hit is SSRF oracle comment in tools/browser_tool.py (unrelated)."
+    },
+    {
+      "feature": "patch_materialization",
+      "status": "PHANTOM",
+      "files": [],
+      "call_sites": [],
+      "config_path": null,
+      "notes": "Zero references anywhere in codebase."
+    },
+    {
+      "feature": "repair_pipeline",
+      "status": "PHANTOM",
+      "files": [],
+      "call_sites": [],
+      "config_path": null,
+      "notes": "Codegraph claims agent/repair_loop.py and agent/repair_memory.py exist. They do NOT. Files absent from disk and HEAD. Phase scripts referencing them are now gitignored.",
+      "phantom_codegraph_paths": ["agent/repair_loop.py", "agent/repair_memory.py"]
+    },
+    {
+      "feature": "coordinator",
+      "status": "DISABLED",
+      "files": [],
+      "call_sites": [],
+      "config_path": "~/.hermes/config.yaml:480",
+      "notes": "Config block exists but was enabled:true with no implementation. FIXED 2026-06-09: set enabled:false with comment explaining why. See SYSTEM_WIRING_AUDIT.md.",
+      "config": {
+        "enabled": false,
+        "planner_model": "deepseek-v4-pro",
+        "planner_provider": "deepseek",
+        "max_per_session": 50,
+        "min_interval_seconds": 30,
+        "min_complexity": 3,
+        "planner_timeout_seconds": 120
+      }
+    },
+    {
+      "feature": "hypothesis_engine_targets_coordinator",
+      "status": "BROKEN",
+      "files": ["agent/hypothesis_engine.py"],
+      "call_sites": [],
+      "notes": "10+ hardcoded references to agent/coordinator.py functions (_plan, _execute_direct, _execute_with_plan, run_turn, _coordinator_active). Module cannot function without coordinator module.",
+      "broken_dependencies": ["agent/coordinator.py"]
+    },
+    {
+      "feature": "patch_synthesis_targets_coordinator",
+      "status": "BROKEN",
+      "files": ["agent/patch_synthesis.py"],
+      "call_sites": [],
+      "notes": "5 patch templates all diff against agent/coordinator.py. Cannot apply without that module.",
+      "broken_dependencies": ["agent/coordinator.py"]
+    }
+  ],
+  "summary": {
+    "wired": 0,
+    "partially_wired": 0,
+    "unused": 3,
+    "phantom": 5,
+    "broken": 2,
+    "disabled": 1,
+    "total_investigated": 10,
+    "top_3_fixes": [
+      "✅ DONE: Coordinator config disabled (was enabled:true with no module)",
+      "Wire hypothesis_engine.py into pipeline or decide to keep/delete",
+      "Fix Manus CLI symlink"
+    ]
+  }
+}

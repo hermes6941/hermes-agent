@@ -275,6 +275,7 @@ from hermes_cli.subcommands.login import build_login_parser
 from hermes_cli.subcommands.logout import build_logout_parser
 from hermes_cli.subcommands.auth import build_auth_parser
 from hermes_cli.subcommands.status import build_status_parser
+from hermes_cli.subcommands.verify import build_verify_parser
 from hermes_cli.subcommands.webhook import build_webhook_parser
 from hermes_cli.subcommands.hooks import build_hooks_parser
 from hermes_cli.subcommands.doctor import build_doctor_parser
@@ -3987,6 +3988,24 @@ def cmd_status(args):
     from hermes_cli.status import show_status
 
     show_status(args)
+
+
+def cmd_verify(args):
+    """Verify a proposed patch (no LLM calls)."""
+    from agent.verify_patch import verify_patch, main as verify_main
+
+    # Forward CLI args to verify_patch's own parser
+    sys.argv = ["verify_patch.py"]
+    if args.commit:
+        sys.argv += ["--commit", args.commit]
+    if args.patch:
+        sys.argv += ["--patch", args.patch]
+    if args.test:
+        sys.argv += ["--test", args.test]
+    if args.parent != "HEAD":
+        sys.argv += ["--parent", args.parent]
+
+    verify_main()
 
 
 def cmd_cron(args):
@@ -10850,6 +10869,11 @@ def main():
     # status command  (parser built in hermes_cli/subcommands/status.py)
     # =========================================================================
     build_status_parser(subparsers, cmd_status=cmd_status)
+
+    # =========================================================================
+    # verify command  (parser built in hermes_cli/subcommands/verify.py)
+    # =========================================================================
+    build_verify_parser(subparsers, cmd_verify=cmd_verify)
 
     # =========================================================================
     # cron command  (parser built in hermes_cli/subcommands/cron.py)

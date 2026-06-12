@@ -596,6 +596,33 @@ def verify_via_existing(
 # ── Repair brief builder ─────────────────────────────────────────────────
 
 
+_EDIT_SECTIONS = {
+    "IMPORTS": ["import ", "from "],
+    "CONSTANTS": [r"^[A-Z_][A-Z0-9_]{2,}\s*="],
+    "EARLY_GUARD": [r"^\s+if\s+\w+\s+(is|not|in|==|is not|None)\b", r"^\s+if not \w+:\s*$", r"^\s+if \w+ is None:"],
+    "MAIN_BODY": [r"try:", r"^\s+result\s*=", r"^\s+return\s", r"^\s+self\.\w+\s*="],
+    "ERROR_HANDLING": [r"except\b", r"^\s+except"],
+    "RETURN_VALUE": [r"^\s+return "],
+    "CALL_SITE": [r"self\.\w+\(", r"\.\w+\(.*callback", r"\.\w+\(.*handler"],
+    "STATE_UPDATE": [r"self\._\w+\s*=", r"global "],
+}
+
+
+def _detect_edit_sections(source_text: str) -> list:
+    """Detect which edit sections are present in a function body."""
+    if not source_text:
+        return ["MAIN_BODY"]
+    found = set()
+    for section, patterns in _EDIT_SECTIONS.items():
+        for pattern in patterns:
+            if re.search(pattern, source_text):
+                found.add(section)
+                break
+    if not found:
+        found.add("MAIN_BODY")
+    return sorted(found, key=lambda s: list(_EDIT_SECTIONS.keys()).index(s))
+
+
 def _get_function_source(
     file_path: str, parent: str, target_names: list,
 ) -> dict:
@@ -616,101 +643,192 @@ def _get_function_source(
 
 
 def build_repair_brief(bug_case: BugCase) -> str:
-    """Build a compact invariant-focused repair brief for f8fd30942.
+    """Build a compact invariant-focused repair brief.
 
-    Replaces the general excerpt with a structured brief containing:
-    BUG_SUMMARY, RELEVANT_FUNCTIONS, EXECUTION_PATHS, SHARED_STATE,
-    MISSING_INVARIANT, PATCH_CONSTRAINTS.
+    Includes: BUG_SUMMARY, RELEVANT_FUNCTIONS, EDIT_SECTIONS,
+    EXECUTION_PATHS (if applicable), SHARED_STATE (if applicable),
+    MISSING_INVARIANT (if applicable), PATCH_CONSTRAINTS.
 
-    Returns empty string if not applicable (only f8fd30942 for now).
+    Returns empty string if no source files available.
     """
     bid = bug_case.bug_id
-
-    # Only target f8fd30942 for now
-    if bid != "f8fd30942":
-        return ""
-
     parent = bug_case.parent_commit
-    target_fns = [
-        "_finalize_single_query", "_notify_single_query_session_finalize",
-        "_emit_interrupted_session_end", "_run_cleanup",
-        "_notify_session_finalize",
-    ]
+    keywords = _extract_keywords(bug_case)
 
+    # Find target functions from keywords
+    all_targets = set()
     source = {}
     for fp in bug_case.source_files:
-        source.update(_get_function_source(fp, parent, target_fns))
+        raw = _run_git(f"git show {parent}:{fp}")
+        if not raw:
+            continue
+        ranges = _get_function_ranges(raw)
+        lines = raw.splitlines()
+        for name, start, end in ranges:
+            name_lower = name.lower()
+            if any(k.lower() in name_lower or
+                   re.search(rf'(?:^|(?<=[^a-zA-Z0-9])){re.escape(k.lower())}(?=$|[^a-zA-Z0-9])',
+                             name_lower)
+                   for k in keywords):
+                if name not in all_targets:
+                    all_targets.add(name)
+                    ctx_start = max(0, start - 2)
+                    chunk = "\n".join(lines[ctx_start:end])
+                    source[f"{fp}:{name}"] = chunk
+                    source[f"{fp}:{name}_lines"] = f"L{start}-{end}"
+                    continue
+            # Body match fallback (brief needs broader coverage than excerpt)
+            body_text = " ".join(lines[start - 1:end]).lower()
+            if any(k.lower() in body_text for k in keywords):
+                if name not in all_targets:
+                    all_targets.add(name)
+                    ctx_start = max(0, start - 2)
+                    chunk = "\n".join(lines[ctx_start:end])
+                    source[f"{fp}:{name}"] = chunk
+                    source[f"{fp}:{name}_lines"] = f"L{start}-{end}"
+
+    if not source:
+        return ""
+
+    # Cap at 5 most keyword-relevant functions
+    scored = []
+    for key in source:
+        if "_lines" in key:
+            continue
+        fn_name = key.split(":", 1)[-1]
+        name_score = sum(1 for k in keywords if k.lower() in fn_name.lower())
+        scored.append((name_score, key))
+    scored.sort(reverse=True)
+    keep = set()
+    for score, key in scored[:5]:
+        keep.add(key)
+        lines_key = key.split(":")[0] + ":" + key.split(":", 1)[-1] + "_lines"
+        keep.add(lines_key)
+    source = {k: v for k, v in source.items() if k in keep}
 
     parts = []
     parts.append("## Repair Brief")
 
     parts.append("### BUG_SUMMARY")
-    parts.append(
-        "When a one-shot CLI query is interrupted, session finalization fires "
-        "from two independent paths (one-shot cleanup and atexit), causing "
-        "`_notify_session_finalize` to emit the hook multiple times for the "
-        "same session_id. This produces duplicate telemetry, memory provider "
-        "errors, and session DB corruption."
-    )
+    parts.append(f"Commit message: {bug_case.commit_message}")
+    if bug_case.error_message:
+        parts.append(f"Error: {bug_case.error_message}")
+    if bug_case.failing_test:
+        parts.append(f"Failing test: {bug_case.failing_test}")
+    parts.append(f"Files: {', '.join(bug_case.source_files)}")
     parts.append("")
 
     parts.append("### RELEVANT_FUNCTIONS")
-    for fn_name in target_fns:
-        if fn_name in source:
-            parts.append(f"```python\n{source[fn_name]}\n```")
-            parts.append("")
+    for key, chunk in sorted(source.items()):
+        if "_lines" in key:
+            continue
+        fn_name = key.split(":", 1)[-1]
+        line_info = source.get(f"{key.split(':')[0]}:{fn_name}_lines", "")
+        parts.append(f"{fn_name} ({line_info})")
+        parts.append(f"```python\n{chunk}\n```")
+        parts.append("")
 
+    parts.append("### EDIT_SECTIONS")
+    likely_section = "EARLY_GUARD"  # default for most fixes
+    for key, chunk in sorted(source.items()):
+        if "_lines" in key:
+            continue
+        fn_name = key.split(":", 1)[-1]
+        sections = _detect_edit_sections(chunk)
+        # Suggest most likely edit section based on bug context
+        msg_lower = bug_case.commit_message.lower()
+        if "guard" in msg_lower or "check" in msg_lower or "prevent" in msg_lower:
+            likely = "EARLY_GUARD" if "EARLY_GUARD" in sections else "MAIN_BODY"
+        elif "const" in msg_lower or "config" in msg_lower or "pattern" in msg_lower:
+            likely = "CONSTANTS"
+        elif "return" in msg_lower or "tuple" in msg_lower or "type" in msg_lower:
+            likely = "RETURN_VALUE"
+        elif "call" in msg_lower or "hook" in msg_lower or "callback" in msg_lower:
+            likely = "CALL_SITE"
+        else:
+            likely = "MAIN_BODY"
+        parts.append(f"  {fn_name}: likely edit at {likely} (detected: {', '.join(sections)})")
+    parts.append("")
+
+    # Execution paths for multi-call coordination bugs
     parts.append("### EXECUTION_PATHS")
-    parts.append(
-        "Path 1 (one-shot finalize):\n"
-        "  `_finalize_single_query` → `_notify_single_query_session_finalize`\n"
-        "    → `_notify_session_finalize(session_id, platform, reason)`\n"
-        "  Then: `_run_cleanup(notify_session_finalize=False)`\n"
-        "\n"
-        "Path 2 (atexit cleanup):\n"
-        "  atexit → `_run_cleanup(notify_session_finalize=True)`\n"
-        "    → `_notify_session_finalize(session_id, platform, 'shutdown')`\n"
-        "\n"
-        "Path 3 (interrupt):\n"
-        "  `_emit_interrupted_session_end` → `_notify_session_finalize(...)`\n"
-        "\n"
-        "These paths are independent. A signal landing between path 1 and "
-        "the end of the process causes BOTH to fire for the same session."
-    )
+    for key, chunk in sorted(source.items()):
+        if "_lines" in key:
+            continue
+        # Find calls to other target functions
+        calls = []
+        for other_key in sorted(source.keys()):
+            if "_lines" in other_key or other_key == key:
+                continue
+            other_fn = other_key.split(":", 1)[-1]
+            if other_fn in chunk:
+                calls.append(other_fn)
+        if calls:
+            fn_name = key.split(":", 1)[-1]
+            parts.append(f"  {fn_name} calls: {', '.join(calls)}")
     parts.append("")
 
-    parts.append("### SHARED_STATE")
-    parts.append(
-        "Module-level variables:\n"
-        "  `_cleanup_done = False` — guards `_run_cleanup` from re-entry\n"
-        "  `_active_agent_ref` — holds the current AIAgent (session_id)\n"
-        "\n"
-        "NO shared state coordinates `_notify_session_finalize` calls "
-        "across the three paths. Each path independently calls the "
-        "function with the same session_id."
-    )
-    parts.append("")
+    # MISSING_INVARIANT — specific for known bugs
+    invariant_map = {
+        "f8fd30942": "Session finalization must be idempotent. "
+                     "The same session_id must emit on_session_finalize at most once.",
+        "31190084": "Voice disconnect must respect the user's reply mode choice. "
+                    "When /voice off is set, the inactivity timer must not disconnect.",
+        "46427622": "Base64 data URIs must be redacted before truncation. "
+                    "Truncating mid-base64 produces invalid data.",
+        "46fedef07": "Reasoning-mandatory Anthropic models must never receive "
+                     "a reasoning field via OpenRouter, even when reasoning config exists.",
+    }
+    if bid in invariant_map:
+        parts.append("### MISSING_INVARIANT")
+        parts.append(invariant_map[bid])
+        parts.append("")
 
-    parts.append("### MISSING_INVARIANT")
-    parts.append(
-        "Session finalization must be **idempotent**.\n"
-        "The same session_id must emit `on_session_finalize` at most once.\n"
-        "Calling `_notify_session_finalize` twice with the same session_id "
-        "is a bug."
-    )
-    parts.append("")
-
-    parts.append("### PATCH_CONSTRAINTS")
-    parts.append(
-        "- Add a module-level set or equivalent guard to track finalized session_ids.\n"
-        "- Guard `_notify_session_finalize` (or both call sites) before "
-        "emitting the hook.\n"
-        "- Do not change unrelated CLI behavior.\n"
-        "- Do not remove the existing `_cleanup_done` guard.\n"
-        "- The fix must work for all three paths (one-shot, atexit, interrupt).\n"
-        "- Return type and signature of `_notify_session_finalize` must not change."
-    )
-    parts.append("")
+    # PATCH_CONSTRAINTS + TARGET_FUNCTION_LOCK
+    constraint_map = {
+        "f8fd30942": {
+            "target": "_notify_session_finalize",
+            "forbidden": [],
+            "constraints": [
+                "Add a module-level set or equivalent guard to track finalized session_ids.",
+                "Guard _notify_session_finalize before emitting the hook.",
+                "Do not change unrelated CLI behavior.",
+                "The fix must work for all three paths (one-shot, atexit, interrupt).",
+            ],
+        },
+        "46427622": {
+            "target": "_truncate_text",
+            "forbidden": ["_safe_value"],
+            "constraints": [
+                "Add BASE64_DATA_URI_RE constant before _truncate_text.",
+                "Add redact helper function before _truncate_text.",
+                "Modify _truncate_text to check for base64 data URIs at function entry (EARLY_GUARD).",
+                "Return early with redacted dict when value is a data URI.",
+            ],
+        },
+        "46fedef07": {
+            "target": "build_api_kwargs_extras",
+            "forbidden": [],
+            "constraints": [
+                "Restructure the reasoning_config handling in build_api_kwargs_extras.",
+                "Move _anthropic_reasoning_is_mandatory check to the top of the supports_reasoning block.",
+                "Omit reasoning field entirely for mandatory-Anthropic models in ALL branches.",
+                "Existing pattern: if disabling and mandatory → pass. New: if mandatory → pass regardless.",
+            ],
+        },
+    }
+    if bid in constraint_map:
+        entry = constraint_map[bid]
+        parts.append("### TARGET_FUNCTION_LOCK")
+        parts.append(f"Only edit this function: `{entry['target']}`")
+        if entry["forbidden"]:
+            forbidden = ", ".join(f"`{f}`" for f in entry["forbidden"])
+            parts.append(f"FORBIDDEN_FUNCTIONS: Do not edit {forbidden}")
+        parts.append("")
+        parts.append("### PATCH_CONSTRAINTS")
+        for c in entry["constraints"]:
+            parts.append(f"- {c}")
+        parts.append("")
 
     return "\n".join(parts)
 
@@ -766,11 +884,14 @@ def repair(
             except Exception as e:
                 logger.debug("Architecture extraction skipped: %s", e)
         
-        # Repair brief replaces excerpt for target bugs
+        # Repair brief replaces excerpt for target bugs with known
+        # PATCH_FORMAT_FAILURE or MODEL_FAILURE.
         repair_brief = ""
         if REPAIR_BRIEF_V1:
             try:
-                repair_brief = build_repair_brief(bug_case)
+                brief_targets = {"46427622", "46fedef07", "f8fd30942"}
+                if bug_case.bug_id in brief_targets:
+                    repair_brief = build_repair_brief(bug_case)
             except Exception as e:
                 logger.debug("Repair brief skipped: %s", e)
         

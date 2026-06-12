@@ -1,0 +1,630 @@
+{
+  "generated_at": "2026-06-12T02:21:53.957433",
+  "total_candidates": 29,
+  "entries": [
+    {
+      "hash": "5a4297a11",
+      "message": "fix(model_metadata): prefer hardcoded 1M for MiniMax M3 over stale models.dev probe",
+      "category": "model/provider config",
+      "pattern": "model_config",
+      "files_changed": [
+        "agent/model_metadata.py"
+      ],
+      "source_files": [
+        "agent/model_metadata.py"
+      ],
+      "test_files": [],
+      "diff_lines": 22,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": false
+    },
+    {
+      "hash": "311900842",
+      "message": "fix(discord): don't auto-disconnect voice when reply mode is off",
+      "category": "platform adapter",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "gateway/run.py",
+        "plugins/platforms/discord/adapter.py"
+      ],
+      "source_files": [
+        "gateway/run.py",
+        "plugins/platforms/discord/adapter.py"
+      ],
+      "test_files": [],
+      "diff_lines": 66,
+      "source_files_count": 2,
+      "single_file": false,
+      "has_test_changes": false
+    },
+    {
+      "hash": "105625d65",
+      "message": "fix(skills): honour overall_timeout and bound ClawHub catalog walk",
+      "category": "skills system",
+      "pattern": "timeout_concurrency",
+      "files_changed": [
+        "tests/tools/test_skills_hub.py",
+        "tests/tools/test_skills_hub_clawhub.py",
+        "tools/skills_hub.py"
+      ],
+      "source_files": [
+        "tools/skills_hub.py"
+      ],
+      "test_files": [
+        "tests/tools/test_skills_hub.py",
+        "tests/tools/test_skills_hub_clawhub.py"
+      ],
+      "diff_lines": 275,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "2ce3ae3d1",
+      "message": "fix(error-classifier): don't misclassify unsupported-param 400s as context overflow",
+      "category": "error handling",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "agent/error_classifier.py",
+        "scripts/release.py",
+        "tests/agent/test_error_classifier.py"
+      ],
+      "source_files": [
+        "agent/error_classifier.py",
+        "scripts/release.py"
+      ],
+      "test_files": [
+        "tests/agent/test_error_classifier.py"
+      ],
+      "diff_lines": 113,
+      "source_files_count": 2,
+      "single_file": false,
+      "has_test_changes": true
+    },
+    {
+      "hash": "19c07c403",
+      "message": "fix(params): send max_completion_tokens for newer OpenAI families on custom endpoints",
+      "category": "other",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "agent/auxiliary_client.py",
+        "run_agent.py",
+        "tests/agent/test_auxiliary_client.py",
+        "tests/run_agent/test_run_agent.py",
+        "tests/test_model_forces_max_completion_tokens.py",
+        "utils.py"
+      ],
+      "source_files": [
+        "agent/auxiliary_client.py",
+        "run_agent.py",
+        "utils.py"
+      ],
+      "test_files": [
+        "tests/agent/test_auxiliary_client.py",
+        "tests/run_agent/test_run_agent.py",
+        "tests/test_model_forces_max_completion_tokens.py"
+      ],
+      "diff_lines": 410,
+      "source_files_count": 3,
+      "single_file": false,
+      "has_test_changes": true
+    },
+    {
+      "hash": "1c055a4c5",
+      "message": "fix(xai): accept Grok Build code during loopback wait + tiny screenshot guard",
+      "category": "other",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "hermes_cli/auth.py",
+        "hermes_cli/main.py",
+        "hermes_cli/model_setup_flows.py",
+        "tests/hermes_cli/test_auth_manual_paste.py",
+        "tests/hermes_cli/test_xai_model_flow.py",
+        "tests/tools/test_computer_use.py",
+        "tests/tools/test_computer_use_capture_routing.py",
+        "tools/computer_use/tool.py"
+      ],
+      "source_files": [
+        "hermes_cli/auth.py",
+        "hermes_cli/main.py",
+        "hermes_cli/model_setup_flows.py",
+        "tools/computer_use/tool.py"
+      ],
+      "test_files": [
+        "tests/hermes_cli/test_auth_manual_paste.py",
+        "tests/hermes_cli/test_xai_model_flow.py",
+        "tests/tools/test_computer_use.py",
+        "tests/tools/test_computer_use_capture_routing.py"
+      ],
+      "diff_lines": 662,
+      "source_files_count": 4,
+      "single_file": false,
+      "has_test_changes": true
+    },
+    {
+      "hash": "9ca969734",
+      "message": "fix(gateway): return tuple from voice transcription on placeholder caption",
+      "category": "platform adapter",
+      "pattern": "return_type_fix",
+      "files_changed": [
+        "gateway/run.py",
+        "tests/gateway/test_stt_config.py"
+      ],
+      "source_files": [
+        "gateway/run.py"
+      ],
+      "test_files": [
+        "tests/gateway/test_stt_config.py"
+      ],
+      "diff_lines": 63,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "63a421d4c",
+      "message": "fix(dashboard): _require_token endpoints all 401 behind the OAuth gate",
+      "category": "dashboard",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "hermes_cli/web_server.py",
+        "tests/hermes_cli/test_dashboard_auth_middleware.py"
+      ],
+      "source_files": [
+        "hermes_cli/web_server.py"
+      ],
+      "test_files": [
+        "tests/hermes_cli/test_dashboard_auth_middleware.py"
+      ],
+      "diff_lines": 153,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "d4d4c004f",
+      "message": "fix(config): preserve original .env file mode in remove_env_value too",
+      "category": "config management",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "hermes_cli/config.py",
+        "tests/hermes_cli/test_config.py"
+      ],
+      "source_files": [
+        "hermes_cli/config.py"
+      ],
+      "test_files": [
+        "tests/hermes_cli/test_config.py"
+      ],
+      "diff_lines": 61,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "8b982a96a",
+      "message": "fix: guard role_authorized check against MagicMock test sources",
+      "category": "other",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "gateway/authz_mixin.py"
+      ],
+      "source_files": [
+        "gateway/authz_mixin.py"
+      ],
+      "test_files": [],
+      "diff_lines": 16,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": false
+    },
+    {
+      "hash": "f8fd30942",
+      "message": "fix(cli): prevent duplicate one-shot finalize on interrupted cleanup",
+      "category": "CLI",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "cli.py",
+        "tests/cli/test_single_query_session_finalize.py"
+      ],
+      "source_files": [
+        "cli.py"
+      ],
+      "test_files": [
+        "tests/cli/test_single_query_session_finalize.py"
+      ],
+      "diff_lines": 144,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "d03cdd63e",
+      "message": "fix(cli): run one-shot query cleanup before lease release",
+      "category": "CLI",
+      "pattern": "missing_guard",
+      "files_changed": [
+        "cli.py",
+        "tests/cli/test_single_query_session_finalize.py"
+      ],
+      "source_files": [
+        "cli.py"
+      ],
+      "test_files": [
+        "tests/cli/test_single_query_session_finalize.py"
+      ],
+      "diff_lines": 314,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "bbceb90d3",
+      "message": "fix(discord): propagate role_authorized flag so DISCORD_ALLOWED_ROLES works end-to-end",
+      "category": "platform adapter",
+      "pattern": "missing_guard",
+      "files_changed": [
+        "gateway/authz_mixin.py",
+        "gateway/platforms/base.py",
+        "gateway/session.py",
+        "plugins/platforms/discord/adapter.py"
+      ],
+      "source_files": [
+        "gateway/authz_mixin.py",
+        "gateway/platforms/base.py",
+        "gateway/session.py",
+        "plugins/platforms/discord/adapter.py"
+      ],
+      "test_files": [],
+      "diff_lines": 94,
+      "source_files_count": 4,
+      "single_file": false,
+      "has_test_changes": false
+    },
+    {
+      "hash": "2fe7a01ae",
+      "message": "fix(web): rank explicit credentials above managed-gateway probe",
+      "category": "platform adapter",
+      "pattern": "config_fix",
+      "files_changed": [
+        "tests/tools/test_web_tools_config.py",
+        "tools/web_tools.py"
+      ],
+      "source_files": [
+        "tools/web_tools.py"
+      ],
+      "test_files": [
+        "tests/tools/test_web_tools_config.py"
+      ],
+      "diff_lines": 116,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "9caa12f4e",
+      "message": "fix(skills): resolve skill_view by frontmatter name when dir name differs",
+      "category": "skills system",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "tests/tools/test_skills_tool.py",
+        "tools/skills_tool.py"
+      ],
+      "source_files": [
+        "tools/skills_tool.py"
+      ],
+      "test_files": [
+        "tests/tools/test_skills_tool.py"
+      ],
+      "diff_lines": 58,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "464276228",
+      "message": "fix(langfuse): redact base64 data URIs instead of truncating into invalid base64",
+      "category": "other",
+      "pattern": "other",
+      "files_changed": [
+        "plugins/observability/langfuse/__init__.py",
+        "tests/plugins/test_langfuse_plugin.py"
+      ],
+      "source_files": [
+        "plugins/observability/langfuse/__init__.py"
+      ],
+      "test_files": [
+        "tests/plugins/test_langfuse_plugin.py"
+      ],
+      "diff_lines": 81,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "f082b4ec5",
+      "message": "fix(ci): make parallel runner's exit-4 retry robust for newly-added test files",
+      "category": "CI/tooling",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "scripts/run_tests_parallel.py",
+        "tests/test_run_tests_parallel.py"
+      ],
+      "source_files": [],
+      "test_files": [
+        "scripts/run_tests_parallel.py",
+        "tests/test_run_tests_parallel.py"
+      ],
+      "diff_lines": 355,
+      "source_files_count": 0,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "5cf6e28a2",
+      "message": "fix(gateway): auto-start after container restart via planned-stop marker",
+      "category": "platform adapter",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "gateway/run.py",
+        "hermes_cli/service_manager.py",
+        "tests/docker/test_container_restart.py",
+        "tests/gateway/restart_test_helpers.py",
+        "tests/gateway/test_gateway_shutdown.py",
+        "tests/hermes_cli/test_service_manager.py",
+        "website/docs/user-guide/docker.md"
+      ],
+      "source_files": [
+        "gateway/run.py",
+        "hermes_cli/service_manager.py",
+        "website/docs/user-guide/docker.md"
+      ],
+      "test_files": [
+        "tests/docker/test_container_restart.py",
+        "tests/gateway/restart_test_helpers.py",
+        "tests/gateway/test_gateway_shutdown.py",
+        "tests/hermes_cli/test_service_manager.py"
+      ],
+      "diff_lines": 462,
+      "source_files_count": 3,
+      "single_file": false,
+      "has_test_changes": true
+    },
+    {
+      "hash": "b4170f3ac",
+      "message": "fix(cron): don't strict-scan script-injected output in no-skills jobs",
+      "category": "skills system",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "cron/scheduler.py",
+        "tests/cron/test_cron_prompt_injection_skill.py"
+      ],
+      "source_files": [
+        "cron/scheduler.py"
+      ],
+      "test_files": [
+        "tests/cron/test_cron_prompt_injection_skill.py"
+      ],
+      "diff_lines": 278,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "7df3aa34b",
+      "message": "fix(dashboard-auth): warn when public_url override is silently rejected",
+      "category": "dashboard",
+      "pattern": "other",
+      "files_changed": [
+        "hermes_cli/dashboard_auth/prefix.py",
+        "tests/hermes_cli/test_dashboard_auth_prefix.py"
+      ],
+      "source_files": [
+        "hermes_cli/dashboard_auth/prefix.py"
+      ],
+      "test_files": [
+        "tests/hermes_cli/test_dashboard_auth_prefix.py"
+      ],
+      "diff_lines": 158,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "29036155c",
+      "message": "fix(terminal): lazy-parse docker env config",
+      "category": "config management",
+      "pattern": "config_fix",
+      "files_changed": [
+        "tests/tools/test_terminal_tool.py",
+        "tools/terminal_tool.py"
+      ],
+      "source_files": [
+        "tools/terminal_tool.py"
+      ],
+      "test_files": [
+        "tests/tools/test_terminal_tool.py"
+      ],
+      "diff_lines": 127,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "93340fa3c",
+      "message": "fix(tui_gateway): honor target profile's terminal.cwd on desktop profiles",
+      "category": "platform adapter",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "tests/test_tui_gateway_server.py",
+        "tui_gateway/server.py"
+      ],
+      "source_files": [
+        "tui_gateway/server.py"
+      ],
+      "test_files": [
+        "tests/test_tui_gateway_server.py"
+      ],
+      "diff_lines": 130,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "218452b05",
+      "message": "fix(state.db): recover from malformed sqlite_master so hidden sessions resurface",
+      "category": "state/database",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "hermes_cli/doctor.py",
+        "hermes_cli/main.py",
+        "hermes_state.py",
+        "tests/test_state_db_malformed_repair.py"
+      ],
+      "source_files": [
+        "hermes_cli/doctor.py",
+        "hermes_cli/main.py",
+        "hermes_state.py"
+      ],
+      "test_files": [
+        "tests/test_state_db_malformed_repair.py"
+      ],
+      "diff_lines": 696,
+      "source_files_count": 3,
+      "single_file": false,
+      "has_test_changes": true
+    },
+    {
+      "hash": "57c671499",
+      "message": "fix(models): keep curated Anthropic aliases in /model picker",
+      "category": "model/provider config",
+      "pattern": "model_config",
+      "files_changed": [
+        "hermes_cli/models.py",
+        "tests/hermes_cli/test_anthropic_picker_curated.py"
+      ],
+      "source_files": [
+        "hermes_cli/models.py"
+      ],
+      "test_files": [
+        "tests/hermes_cli/test_anthropic_picker_curated.py"
+      ],
+      "diff_lines": 90,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "46fedef07",
+      "message": "fix(openrouter): never send reasoning field for adaptive Anthropic routing",
+      "category": "other",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "plugins/model-providers/openrouter/__init__.py",
+        "tests/providers/test_profile_wiring.py",
+        "tests/providers/test_provider_profiles.py",
+        "tests/providers/test_transport_parity.py"
+      ],
+      "source_files": [
+        "plugins/model-providers/openrouter/__init__.py"
+      ],
+      "test_files": [
+        "tests/providers/test_profile_wiring.py",
+        "tests/providers/test_provider_profiles.py",
+        "tests/providers/test_transport_parity.py"
+      ],
+      "diff_lines": 154,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "1febb0824",
+      "message": "fix(anthropic): default new Claude models to the modern thinking config",
+      "category": "model/provider config",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "agent/anthropic_adapter.py",
+        "agent/model_metadata.py",
+        "plugins/model-providers/openrouter/__init__.py",
+        "tests/agent/test_anthropic_adapter.py",
+        "tests/providers/test_provider_profiles.py"
+      ],
+      "source_files": [
+        "agent/anthropic_adapter.py",
+        "agent/model_metadata.py",
+        "plugins/model-providers/openrouter/__init__.py"
+      ],
+      "test_files": [
+        "tests/agent/test_anthropic_adapter.py",
+        "tests/providers/test_provider_profiles.py"
+      ],
+      "diff_lines": 362,
+      "source_files_count": 3,
+      "single_file": false,
+      "has_test_changes": true
+    },
+    {
+      "hash": "967c325da",
+      "message": "fix(models): read OpenRouter live context_length before hardcoded catalog",
+      "category": "model/provider config",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "agent/model_metadata.py",
+        "tests/agent/test_model_metadata.py"
+      ],
+      "source_files": [
+        "agent/model_metadata.py"
+      ],
+      "test_files": [
+        "tests/agent/test_model_metadata.py"
+      ],
+      "diff_lines": 97,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": true
+    },
+    {
+      "hash": "3a74b7521",
+      "message": "fix(agent): recover from char-based output-cap overflow",
+      "category": "other",
+      "pattern": "parser_fix",
+      "files_changed": [
+        "agent/model_metadata.py"
+      ],
+      "source_files": [
+        "agent/model_metadata.py"
+      ],
+      "test_files": [],
+      "diff_lines": 42,
+      "source_files_count": 1,
+      "single_file": true,
+      "has_test_changes": false
+    },
+    {
+      "hash": "cb4cc08b0",
+      "message": "fix(codex): record app-server token usage in session accounting",
+      "category": "other",
+      "pattern": "condition_tightening",
+      "files_changed": [
+        "agent/codex_runtime.py",
+        "agent/transports/codex_app_server_session.py",
+        ".../transports/test_codex_app_server_session.py",
+        ".../run_agent/test_codex_app_server_integration.py"
+      ],
+      "source_files": [
+        "agent/codex_runtime.py",
+        "agent/transports/codex_app_server_session.py"
+      ],
+      "test_files": [
+        ".../transports/test_codex_app_server_session.py",
+        ".../run_agent/test_codex_app_server_integration.py"
+      ],
+      "diff_lines": 351,
+      "source_files_count": 2,
+      "single_file": false,
+      "has_test_changes": true
+    }
+  ]
+}

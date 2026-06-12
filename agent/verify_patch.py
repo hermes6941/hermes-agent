@@ -79,6 +79,22 @@ def _validate_diff(diff_text: str, target_file: str,
     return {"valid": True, "status": "VALID_DIFF", "reason": "All integrity checks passed"}
 
 
+def _get_all_diff_files(diff_text: str) -> list:
+    """Extract ALL modified files from a unified diff."""
+    files = set()
+    for line in diff_text.splitlines():
+        s = line.strip()
+        if s.startswith("+++ b/"):
+            f = s[6:]
+            if f and f != "/dev/null":
+                files.add(f)
+        elif s.startswith("--- a/"):
+            f = s[6:]
+            if f and f != "/dev/null":
+                files.add(f)
+    return sorted(files)
+
+
 def _get_modified_files(diff_text: str) -> list:
     files = set()
     for line in diff_text.splitlines():
@@ -199,9 +215,11 @@ def verify_patch(
         result["runtime_seconds"] = time.monotonic() - t_start
         return result
 
-    # Checkout parent
+    # Checkout parent — reset ALL diff files to parent commit so the patch applies cleanly
     if parent_commit != "HEAD":
-        _run(f"git checkout {parent_commit} -- {target_file}", cwd=str(worktree_dir), timeout=30)
+        all_files = _get_all_diff_files(patch_text)
+        for f in all_files:
+            _run(f"git checkout {parent_commit} -- {f}", cwd=str(worktree_dir), timeout=30)
 
     # ── Diff integrity gate ──
     gate = _validate_diff(patch_text, target_file, source_files or [], worktree_dir)

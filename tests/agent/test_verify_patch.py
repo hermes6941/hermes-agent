@@ -109,6 +109,80 @@ class TestVerifyPatch:
         assert _normalize_path("agent/coordinator.py", ["agent/coordinator.py"]) == "agent/coordinator.py"
         assert _normalize_path("unknown.py", ["agent/known.py"]) == "unknown.py"
 
+    def test_get_all_diff_files_extracts_all(self):
+        """_get_all_diff_files returns ALL files in diff, not just .py."""
+        from agent.verify_patch import _get_all_diff_files
+        patch = (
+            "diff --git a/a.py b/a.py\n"
+            "--- a/a.py\n"
+            "+++ b/a.py\n"
+            "@@ -1 +1 @@\n"
+            "-x\n"
+            "+y\n"
+            "diff --git a/docs/readme.md b/docs/readme.md\n"
+            "--- a/docs/readme.md\n"
+            "+++ b/docs/readme.md\n"
+            "@@ -1 +1 @@\n"
+            "-old\n"
+            "+new\n"
+            "diff --git a/frontend/index.html b/frontend/index.html\n"
+            "--- a/frontend/index.html\n"
+            "+++ b/frontend/index.html\n"
+            "@@ -1 +1 @@\n"
+            "-a\n"
+            "+b\n"
+        )
+        files = _get_all_diff_files(patch)
+        assert "a.py" in files
+        assert "docs/readme.md" in files
+        assert "frontend/index.html" in files
+        assert files == sorted(files)  # must be sorted
+        assert len(files) == 3
+
+    def test_get_all_diff_files_ignores_dev_null(self):
+        """_get_all_diff_files excludes /dev/null entries."""
+        from agent.verify_patch import _get_all_diff_files
+        patch = (
+            "diff --git a/new.py b/new.py\n"
+            "new file mode 100644\n"
+            "--- /dev/null\n"
+            "+++ b/new.py\n"
+            "@@ -0,0 +1 @@\n"
+            "+content\n"
+        )
+        files = _get_all_diff_files(patch)
+        assert "new.py" in files
+        assert "/dev/null" not in files
+        assert len(files) == 1
+
+    def test_get_all_diff_files_skips_non_diff_content(self):
+        """_get_all_diff_files handles empty/trivial diff gracefully."""
+        from agent.verify_patch import _get_all_diff_files
+        assert _get_all_diff_files("") == []
+        assert _get_all_diff_files("some text without diff markers") == []
+
+    def test_get_modified_files_still_only_py(self):
+        """_get_modified_files still only returns .py files (for syntax gate)."""
+        from agent.verify_patch import _get_modified_files
+        patch = (
+            "diff --git a/a.py b/a.py\n"
+            "--- a/a.py\n"
+            "+++ b/a.py\n"
+            "@@ -1 +1 @@\n"
+            "-x\n"
+            "+y\n"
+            "diff --git a/docs/readme.md b/docs/readme.md\n"
+            "--- a/docs/readme.md\n"
+            "+++ b/docs/readme.md\n"
+            "@@ -1 +1 @@\n"
+            "-old\n"
+            "+new\n"
+        )
+        files = _get_modified_files(patch)
+        assert "a.py" in files
+        assert "docs/readme.md" not in files  # not .py
+        assert len(files) == 1
+
     def test_report_structure(self):
         """verify_patch result has required keys."""
         from agent.verify_patch import verify_patch

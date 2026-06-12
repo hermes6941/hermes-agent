@@ -1837,7 +1837,12 @@ def _verify_bridge_result(result: BridgeResult) -> dict:
 def main():
     import argparse
 
-    parser = argparse.ArgumentParser(description="Mini-Codex repair bridge")
+    parser = argparse.ArgumentParser(
+        description="Repair bridge — bounded single-file structural repair pipeline.\n"
+                    "SUPPORTED: dict-comprehension->filtered-loop, return->re-entrancy guard.\n"
+                    "UNSUPPORTED: multi-file, data-heavy keyword expansion.\n"
+                    "Unsupported patterns are blocked before any LLM call (production gate).",
+    )
     parser.add_argument("bug_id", nargs="?", default="BUG-07",
                         help="Benchmark case ID (BUG-01 through BUG-10)")
     parser.add_argument("--verbose", "-v", action="store_true")

@@ -92,6 +92,8 @@ class BridgeResult:
     syntax_gate_error_path: str = ""
     verification: dict = field(default_factory=dict)  # self-challenge evidence audit
     test_file_source: str = ""  # HEAD | parent_commit | fix_commit | missing
+    multi_file_mode: bool = False  # True if --multi-file was specified
+    multi_file_sources: list = field(default_factory=list)  # Allowed source files in multi-file mode
 
 
 @dataclass
@@ -634,6 +636,8 @@ def _call_llm(
     failing_test_function_body: str = "",
     co_test_context: Optional[dict] = None,
     primary_source: str = "",
+    source_texts: Optional[dict] = None,
+    multi_file: bool = False,
 ) -> Tuple[str, dict, str]:
     """Call DeepSeek Chat with a compact repair prompt.
 
@@ -645,6 +649,10 @@ def _call_llm(
 
     When primary_source is provided, uses it in the diff format instruction
     so the LLM generates the correct file path in diff headers.
+
+    When multi_file=True and source_texts is provided, shows multiple source
+    files in the prompt with FILE: path headers. The LLM may output hunks
+    for any listed file.
     """
     try:
         import openai
@@ -835,9 +843,28 @@ def _call_llm(
         )
 
     prompt = (
-        "You are a Python repair engineer. Fix the bug in the source file below.\n\n"
-        "SOURCE FILE:\n"
-        f"```python\n{source_text}\n```\n\n"
+        "You are a Python repair engineer. Fix the bug in the source file(s) below.\n\n"
+    )
+    if multi_file and source_texts:
+        # Multi-file mode: show each file with path header
+        for fpath, fcontent in source_texts.items():
+            prompt += f"FILE: {fpath}\n"
+            prompt += f"```python\n{fcontent}\n```\n\n"
+        prompt += (
+            f"SOURCE FILES LISTED ABOVE: {', '.join(source_texts.keys())}\n"
+            "You may modify ONLY these files.\n"
+            "Output ONE unified diff. The diff may contain hunks for multiple files, "
+            "each with its own diff --git header.\n"
+            "Do NOT modify any other file.\n"
+            "Do NOT touch tests unless explicitly allowed.\n"
+        )
+    else:
+        # Single-file mode (original behavior)
+        prompt += (
+            "SOURCE FILE:\n"
+            f"```python\n{source_text}\n```\n\n"
+        )
+    prompt += (
         f"{co_test_block}"
         f"{test_context}"
         f"{instruction}"
@@ -845,8 +872,12 @@ def _call_llm(
         f"{example_diff}"
         "Produce ONLY a unified diff (git format) that fixes the bug. "
         "The diff must apply to the source file as shown above. "
-        f"Start with `diff --git a/{primary_source} b/{primary_source}` formatting.\n"
-        "Use this exact file path in every diff header. Do not shorten it.\n"
+    )
+    if multi_file:
+        prompt += "Use `diff --git a/<path> b/<path>` where <path> matches the FILE: path exactly.\n"
+    else:
+        prompt += f"Start with `diff --git a/{primary_source} b/{primary_source}` formatting.\n"
+    prompt += (
         "Do NOT include any explanation, commentary, or surrounding code.\n"
         "DIFF:"
     )
@@ -1237,9 +1268,9 @@ def _check_production_gate(
     }
 
 
-def repair_case(bug_id: str) -> BridgeResult:
+def repair_case(bug_id: str, multi_file: bool = False) -> BridgeResult:
     """Run the repair pipeline on a single benchmark case."""
-    result = BridgeResult(bug_id=bug_id)
+    result = BridgeResult(bug_id=bug_id, multi_file_mode=multi_file)
     t_start = time.monotonic()
 
     # ── Load case ──
@@ -1369,13 +1400,29 @@ def repair_case(bug_id: str) -> BridgeResult:
         return result
 
     # ── Read source ──
-    if primary_source:
-        source_path = Path(worktree_dir) / primary_source
-        source_text = source_path.read_text() if source_path.exists() else ""
-    else:
-        source_text = ""
+    source_text = ""
+    source_texts = {}
+    multi_file = result.multi_file_mode
 
-    logger.info("Source: %d chars", len(source_text))
+    if multi_file:
+        # Multi-file mode: read all allowed source files
+        for sf in source_files:
+            sf_path = Path(worktree_dir) / sf
+            if sf_path.exists():
+                content = sf_path.read_text()
+                source_texts[sf] = content
+                logger.info("Multi-file source %s: %d chars", sf, len(content))
+            else:
+                logger.warning("Multi-file source %s not found in worktree", sf)
+        if source_texts:
+            source_text = list(source_texts.values())[0]  # primary for legacy use
+        result.multi_file_sources = list(source_texts.keys())
+    else:
+        # Single-file mode (original behavior)
+        if primary_source:
+            source_path = Path(worktree_dir) / primary_source
+            source_text = source_path.read_text() if source_path.exists() else ""
+        logger.info("Source: %d chars", len(source_text))
 
     # Extract failing test name early (needed for production gate)
     failing_test_name = _extract_failing_test_name(pre_output)
@@ -1423,6 +1470,8 @@ def repair_case(bug_id: str) -> BridgeResult:
         failing_test_function_body=failing_test_body,
         co_test_context=co_test_ctx,
         primary_source=primary_source,
+        source_texts=source_texts if multi_file else None,
+        multi_file=multi_file,
     )
     result.llm_called = True
 
@@ -1841,11 +1890,14 @@ def main():
         description="Repair bridge — bounded single-file structural repair pipeline.\n"
                     "SUPPORTED: dict-comprehension->filtered-loop, return->re-entrancy guard.\n"
                     "UNSUPPORTED: multi-file, data-heavy keyword expansion.\n"
-                    "Unsupported patterns are blocked before any LLM call (production gate).",
+                    "Unsupported patterns are blocked before any LLM call (production gate).\n"
+                    "Use --multi-file to enable experimental multi-file mode.",
     )
     parser.add_argument("bug_id", nargs="?", default="BUG-07",
                         help="Benchmark case ID (BUG-01 through BUG-10)")
     parser.add_argument("--verbose", "-v", action="store_true")
+    parser.add_argument("--multi-file", action="store_true",
+                        help="Enable experimental multi-file repair mode (2-4 source files)")
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -1861,7 +1913,7 @@ def main():
     if not case:
         sys.exit(1)
 
-    result = repair_case(args.bug_id)
+    result = repair_case(args.bug_id, multi_file=args.multi_file)
 
     # ── Report ──
     print()

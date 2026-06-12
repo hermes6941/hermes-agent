@@ -1154,6 +1154,89 @@ def load_case(bug_id: str) -> Optional[dict]:
     return None
 
 
+# Supported production patterns: (failing_test_name_prefix, pattern_name)
+_SUPPORTED_PATTERNS = [
+    ("test_empty_secret_rejected", "dict-comprehension→filtered-loop"),
+    ("test_planner_failure_does_not_reenter_coordinator", "re-entrancy-guard-placement"),
+]
+
+
+def _check_production_gate(
+    bug_id: str,
+    source_files: list,
+    test_files: list,
+    failing_test_name: str,
+    pre_output: str,
+) -> dict:
+    """Production usage gate — block unsupported repair types before LLM call.
+
+    Returns dict with:
+        decision: ALLOWED | BLOCKED
+        classification: SUPPORTED_PATTERN | UNSUPPORTED_MULTI_FILE |
+                        UNSUPPORTED_DATA_HEAVY | STALE_OR_NOT_REPRODUCIBLE |
+                        UNSUPPORTED_UNKNOWN
+        reason: human-readable explanation
+        matched_pattern: str or None
+    """
+    # Rule 1: Must have exactly one source file
+    if len(source_files) != 1:
+        return {
+            "decision": "BLOCKED",
+            "classification": "UNSUPPORTED_MULTI_FILE",
+            "reason": f"Multi-file repair not supported ({len(source_files)} source files: {source_files})",
+            "matched_pattern": None,
+        }
+
+    # Rule 2: Must have a failing test
+    if not failing_test_name:
+        return {
+            "decision": "BLOCKED",
+            "classification": "STALE_OR_NOT_REPRODUCIBLE",
+            "reason": "No failing test name found in pre-test output",
+            "matched_pattern": None,
+        }
+
+    # Rule 3: Check supported pattern table
+    matched_pattern = None
+    for prefix, pattern_name in _SUPPORTED_PATTERNS:
+        if failing_test_name.startswith(prefix):
+            matched_pattern = pattern_name
+            break
+
+    if matched_pattern:
+        return {
+            "decision": "ALLOWED",
+            "classification": "SUPPORTED_PATTERN",
+            "reason": f"Matched supported pattern: {matched_pattern}",
+            "matched_pattern": matched_pattern,
+        }
+
+    # Rule 4: Detect data-heavy patterns — check for "list" or "phrase" keywords in pre-output
+    # (heuristic: expansion-heavy templates require >50 token insertions)
+    # For now, all unknown patterns are blocked.
+    data_heavy_hints = ["list", "phrase", "keyword", "signal", "word"]
+    if any(h in pre_output.lower() for h in data_heavy_hints):
+        return {
+            "decision": "BLOCKED",
+            "classification": "UNSUPPORTED_DATA_HEAVY",
+            "reason": (
+                f"No supported structural pattern matched (failing test: {failing_test_name}). "
+                "Data-heavy keyword/list expansion patterns are not supported."
+            ),
+            "matched_pattern": None,
+        }
+
+    return {
+        "decision": "BLOCKED",
+        "classification": "UNSUPPORTED_UNKNOWN",
+        "reason": (
+            f"No supported structural pattern matched (failing test: {failing_test_name}). "
+            "Only single-file structural replacement fixes are supported."
+        ),
+        "matched_pattern": None,
+    }
+
+
 def repair_case(bug_id: str) -> BridgeResult:
     """Run the repair pipeline on a single benchmark case."""
     result = BridgeResult(bug_id=bug_id)
@@ -1294,8 +1377,26 @@ def repair_case(bug_id: str) -> BridgeResult:
 
     logger.info("Source: %d chars", len(source_text))
 
-    # Extract failing test name and function body
+    # Extract failing test name early (needed for production gate)
     failing_test_name = _extract_failing_test_name(pre_output)
+
+    # ── Production usage gate ──
+    # Classify repair type and block unsupported patterns before LLM call.
+    _gate = _check_production_gate(
+        bug_id=bug_id,
+        source_files=source_files,
+        test_files=test_files,
+        failing_test_name=failing_test_name,
+        pre_output=pre_output,
+    )
+    logger.info("Production gate: %s — %s", _gate["decision"], _gate["reason"])
+    if _gate["decision"] != "ALLOWED":
+        result.outcome = "FAILED"
+        result.error = f"PRODUCTION USAGE GATE: {_gate['decision']} — {_gate['reason']}"
+        result.runtime_seconds = time.monotonic() - t_start
+        shutil.rmtree(worktree_dir, ignore_errors=True)
+        return result
+
     failing_test_body = ""
     test_file_text = ""
     if failing_test_name and primary_test:
@@ -1787,7 +1888,9 @@ def main():
             print(f"  Syntax gate:    {status}")
     if result.test_file_source:
         print(f"  Test file src:  {result.test_file_source}")
-    if result.error:
+    if result.error and "PRODUCTION USAGE GATE" in result.error:
+        print(f"  Production gate: {result.error}")
+    elif result.error:
         print(f"  Error:          {result.error}")
     if result.pre_test_output_path:
         print(f"  Pre-test output: {result.pre_test_output_path}")

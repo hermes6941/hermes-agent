@@ -1036,3 +1036,77 @@ class TestBridgeResultField:
         r = BridgeResult()
         assert hasattr(r, "test_file_source")
         assert hasattr(r, "verification")
+
+
+# ---------------------------------------------------------------------------
+# Production usage gate (_check_production_gate)
+# ---------------------------------------------------------------------------
+
+
+class TestProductionGate:
+    """Production usage gate blocks unsupported repairs before LLM call."""
+
+    def test_bug07_dict_loop_allowed(self):
+        from agent.repair_bridge import _check_production_gate
+        gate = _check_production_gate(
+            bug_id="BUG-07", source_files=["webhook.py"],
+            test_files=["test_webhook.py"],
+            failing_test_name="test_empty_secret_rejected",
+            pre_output="",
+        )
+        assert gate["decision"] == "ALLOWED"
+        assert gate["classification"] == "SUPPORTED_PATTERN"
+
+    def test_bug03_reentrancy_allowed(self):
+        from agent.repair_bridge import _check_production_gate
+        gate = _check_production_gate(
+            bug_id="BUG-03", source_files=["coordinator.py"],
+            test_files=["test_coordinator.py"],
+            failing_test_name="test_planner_failure_does_not_reenter_coordinator",
+            pre_output="",
+        )
+        assert gate["decision"] == "ALLOWED"
+
+    def test_bug01_keyword_expansion_blocked(self):
+        from agent.repair_bridge import _check_production_gate
+        gate = _check_production_gate(
+            bug_id="BUG-01", source_files=["complexity_classifier.py"],
+            test_files=["test_complexity_classifier.py"],
+            failing_test_name="test_implement_triggers_planner",
+            pre_output="tests/agent/test_complexity_classifier.py phrase keyword list",
+        )
+        assert gate["decision"] == "BLOCKED"
+        assert gate["classification"] == "UNSUPPORTED_DATA_HEAVY"
+
+    def test_multi_file_blocked(self):
+        from agent.repair_bridge import _check_production_gate
+        gate = _check_production_gate(
+            bug_id="BUG-X", source_files=["a.py", "b.py"],
+            test_files=["test_a.py"],
+            failing_test_name="test_something",
+            pre_output="",
+        )
+        assert gate["decision"] == "BLOCKED"
+        assert gate["classification"] == "UNSUPPORTED_MULTI_FILE"
+
+    def test_non_reproducible_blocked(self):
+        from agent.repair_bridge import _check_production_gate
+        gate = _check_production_gate(
+            bug_id="BUG-X", source_files=["a.py"],
+            test_files=["test_a.py"],
+            failing_test_name="",
+            pre_output="all passed",
+        )
+        assert gate["decision"] == "BLOCKED"
+        assert gate["classification"] == "STALE_OR_NOT_REPRODUCIBLE"
+
+    def test_unknown_category_blocked(self):
+        from agent.repair_bridge import _check_production_gate
+        gate = _check_production_gate(
+            bug_id="BUG-X", source_files=["unknown.py"],
+            test_files=["test_unknown.py"],
+            failing_test_name="test_unknown_fix",
+            pre_output="test output no hints present",
+        )
+        assert gate["decision"] == "BLOCKED"
+        assert gate["classification"] == "UNSUPPORTED_UNKNOWN"

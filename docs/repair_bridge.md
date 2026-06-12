@@ -1,5 +1,12 @@
 # Repair Bridge
 
+## Status: EXPERIMENT_CLOSED
+
+The repair bridge experiment is closed. The bridge is **not production default**
+for Hermes repairs. Manual use only. No further template development planned.
+
+See `REPAIR_BRIDGE_EXPERIMENT_CLOSURE.md` for full details.
+
 ## Overview
 
 The repair bridge (`agent/repair_bridge.py`) is a **bounded, single-file structural repair pipeline**.

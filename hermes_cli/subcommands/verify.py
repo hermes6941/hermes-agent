@@ -16,7 +16,9 @@ def build_verify_parser(subparsers, *, cmd_verify: Callable) -> None:
         description=(
             "Verify a proposed patch without LLM repair.\n"
             "Checks: diff integrity, syntax, target test suite.\n"
-            "Does NOT claim the bug existed or semantic correctness beyond tests."
+            "Does NOT claim the bug existed or semantic correctness beyond tests.\n\n"
+            "Local pre-push workflow: hermes verify --commit HEAD --test 'pytest ...'\n"
+            "No CI integration required. No LLM calls. Developer-local tool only."
         ),
     )
     verify_parser.add_argument(

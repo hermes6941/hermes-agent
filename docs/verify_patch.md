@@ -13,6 +13,78 @@
 
 **No LLM calls.** Zero token cost.
 
+## Local Pre-Push Workflow (Recommended)
+
+Use `hermes verify` BEFORE pushing to catch regressions on your local machine.
+
+```bash
+# After making changes, verify the unpushed commit:
+hermes verify --commit HEAD --test "python3 -m pytest tests/... -x"
+
+# Verify a specific commit against its parent:
+hermes verify --commit <hash> --test "python3 -m pytest tests/..."
+```
+
+### When to Use
+
+- Before `git push` — catch test regressions early
+- Before `git commit --amend` — verify the amended diff still passes
+- Before merging a PR — verify the merge diff doesn't break tests
+- Any time you modify code and want to confirm no regressions
+
+### What It Verifies
+
+- ✅ Patch applies cleanly to the parent commit
+- ✅ Modified files have valid Python syntax
+- ✅ Targeted test suite passes (no regressions)
+- ✅ All within an isolated git worktree (no risk to working directory)
+
+### What It Does NOT Verify
+
+- ❌ The bug actually existed (preventive fixes have no failing test)
+- ❌ Semantic correctness beyond the test suite
+- ❌ Full production safety
+- ❌ Edge cases not covered by tests
+
+### How to Choose Targeted Tests
+
+Good candidates for `--test`:
+- The specific test file for the module you changed
+- Related integration tests
+- The full test directory for the affected subsystem
+
+Examples:
+```bash
+# Module-specific tests
+hermes verify --commit HEAD --test "python3 -m pytest tests/gateway/ -x"
+
+# Related integration tests
+hermes verify --commit HEAD --test "python3 -m pytest tests/agent/test_coordinator.py -x"
+
+# Full subsystem
+hermes verify --commit HEAD --test "python3 -m pytest tests/agent/ -x"
+```
+
+### Interpreting Results
+
+| Verdict | Meaning | Next step |
+|---------|---------|-----------|
+| **VERIFIED_SAFE** | Patch applies, syntax OK, tests pass | ✅ Safe to push |
+| SYNTAX_REJECTED | Patch introduces syntax errors | Fix syntax before push |
+| TEST_FAILED | Patch breaks existing tests | Fix regressions before push |
+| PATCH_APPLY_FAILED | Patch cannot apply cleanly | Rebase on latest parent |
+
+### Why CI Integration Is Deferred
+
+The existing CI pipeline already catches test failures on every PR and push.
+Adding verify_patch to CI would duplicate this effort — catching the same
+failures at a different stage — without adding net new coverage.
+
+The correct use is LOCAL verification: catch regressions before they ever
+reach CI, saving the round-trip of push → CI failure → fix → re-push.
+
+verify_patch is NOT wired into CI. It is a developer-local tool.
+
 ## Commands
 
 ```bash

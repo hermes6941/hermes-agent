@@ -1,0 +1,109 @@
+{
+  "manifest_version": "v2.1",
+  "generated_at": "2026-06-12T23:00:00Z",
+  "source": "Corpus rebuild with reproducibility gate (Jun 12 2026)",
+  "summary": {
+    "valid_count": 3,
+    "invalid_count": 2,
+    "total_cases": 5
+  },
+  "valid_cases": [
+    {
+      "id": "BUG-01",
+      "parent_commit_exists": true,
+      "pre_test_fail": true,
+      "patch_applies": true,
+      "post_test_pass": true,
+      "reproducibility": "1/1 (verified Jun 12 2026)",
+      "parent_commit": "4f9525b39",
+      "fix_commit": "308cdc4b6",
+      "changed_files": [
+        "agent/complexity_classifier.py",
+        "tests/agent/test_complexity_classifier.py"
+      ],
+      "failing_test_command": "python3 -m pytest tests/agent/test_complexity_classifier.py -v -x",
+      "expected_passing_test_command": "python3 -m pytest tests/agent/test_complexity_classifier.py -v -x",
+      "category": "Classification/Heuristic",
+      "difficulty": "EASY",
+      "validation_timestamp": "2026-06-12T23:00:00Z",
+      "classification": "MULTI_FILE",
+      "note": "Failing test mocks heuristic and tests conversation_loop integration. Bridge single-file fix cannot resolve this test."
+    },
+    {
+      "id": "BUG-03",
+      "parent_commit_exists": true,
+      "pre_test_fail": true,
+      "patch_applies": true,
+      "post_test_pass": true,
+      "reproducibility": "1/1 (verified Jun 12 2026)",
+      "parent_commit": "7ed4e1976",
+      "fix_commit": "51ac5d0e6",
+      "changed_files": [
+        "agent/coordinator.py",
+        "tests/agent/test_coordinator_recursion.py"
+      ],
+      "failing_test_command": "python3 -m pytest tests/agent/test_coordinator_recursion.py -v -x",
+      "expected_passing_test_command": "python3 -m pytest tests/agent/test_coordinator_recursion.py -v -x",
+      "category": "Recursion/Infinite loop",
+      "difficulty": "MEDIUM",
+      "validation_timestamp": "2026-06-12T23:00:00Z",
+      "classification": "SINGLE_FILE"
+    },
+    {
+      "id": "BUG-07",
+      "parent_commit_exists": true,
+      "pre_test_fail": true,
+      "patch_applies": true,
+      "post_test_pass": true,
+      "reproducibility": "1/1 (verified Jun 12 2026)",
+      "parent_commit": "22b0d6dc1",
+      "fix_commit": "9c90b3a59",
+      "changed_files": [
+        "gateway/platforms/webhook.py",
+        "tests/gateway/test_webhook_dynamic_routes.py"
+      ],
+      "failing_test_command": "python3 -m pytest tests/gateway/test_webhook_dynamic_routes.py -v -x",
+      "expected_passing_test_command": "python3 -m pytest tests/gateway/test_webhook_dynamic_routes.py -v -x",
+      "category": "Security/Authentication",
+      "difficulty": "EASY",
+      "validation_timestamp": "2026-06-12T23:00:00Z",
+      "classification": "SINGLE_FILE"
+    }
+  ],
+  "invalid_cases": [
+    {
+      "id": "BUG-02",
+      "keep": false,
+      "classification": "STALE_NOT_REPRODUCIBLE",
+      "reason": "STALE_NOT_REPRODUCIBLE",
+      "evidence": {
+        "pre_test_exit": 0,
+        "pre_test_passed": 8,
+        "pre_test_failed": 0,
+        "pre_test_collected": 8,
+        "failing_test": "",
+        "test_source": "parent",
+        "deps_checked": [],
+        "deps_ok": true
+      }
+    },
+    {
+      "id": "BUG-06",
+      "keep": false,
+      "classification": "MISSING_DEPENDENCY",
+      "reason": "MISSING_DEPENDENCY",
+      "evidence": {
+        "pre_test_exit": 2,
+        "pre_test_passed": 0,
+        "pre_test_failed": 0,
+        "pre_test_collected": 0,
+        "failing_test": "",
+        "test_source": "parent",
+        "deps_checked": [
+          "agent/token_governor.py"
+        ],
+        "deps_ok": true
+      }
+    }
+  ]
+}

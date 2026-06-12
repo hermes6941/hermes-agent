@@ -1,0 +1,21 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.0.2, pluggy-1.6.0 -- /usr/bin/python3
+cachedir: .pytest_cache
+rootdir: /tmp/audit_bug-02_trwbs3rp
+configfile: pyproject.toml
+plugins: anyio-4.13.0, timeout-2.4.0
+timeout: 30.0s
+timeout method: signal
+timeout func_only: False
+collecting ... collected 8 items
+
+tests/agent/test_coordinator_timeout.py::test_planner_completes_before_timeout PASSED [ 12%]
+tests/agent/test_coordinator_timeout.py::test_planner_timeout_triggers_fallback PASSED [ 25%]
+tests/agent/test_coordinator_timeout.py::test_planner_timeout_does_not_crash_turn PASSED [ 37%]
+tests/agent/test_coordinator_timeout.py::test_executor_still_runs_after_timeout PASSED [ 50%]
+tests/agent/test_coordinator_timeout.py::test_advisor_path_unaffected PASSED [ 62%]
+tests/agent/test_coordinator_timeout.py::test_heuristic_classifier_unaffected PASSED [ 75%]
+tests/agent/test_coordinator_timeout.py::test_no_timeout_disabled PASSED [ 87%]
+tests/agent/test_coordinator_timeout.py::test_run_turn_fast_planner PASSED [100%]
+
+============================== 8 passed in 7.11s ===============================

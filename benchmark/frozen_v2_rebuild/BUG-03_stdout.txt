@@ -1,0 +1,77 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.0.2, pluggy-1.6.0 -- /usr/bin/python3
+cachedir: .pytest_cache
+rootdir: /tmp/audit_bug-03_u_o25_mx
+configfile: pyproject.toml
+plugins: anyio-4.13.0, timeout-2.4.0
+timeout: 30.0s
+timeout method: signal
+timeout func_only: False
+collecting ... collected 9 items
+
+tests/agent/test_coordinator_recursion.py::TestExecuteDirectGuard::test_sets_guard_before_chat PASSED [ 11%]
+tests/agent/test_coordinator_recursion.py::TestExecuteDirectGuard::test_restores_previous_value PASSED [ 22%]
+tests/agent/test_coordinator_recursion.py::TestExecuteDirectGuard::test_handles_missing_attribute PASSED [ 33%]
+tests/agent/test_coordinator_recursion.py::TestExecuteDirectGuard::test_restores_on_exception PASSED [ 44%]
+tests/agent/test_coordinator_recursion.py::TestExecuteWithPlanGuard::test_sets_guard_before_chat PASSED [ 55%]
+tests/agent/test_coordinator_recursion.py::TestRunTurnFallback::test_planner_timeout_falls_back PASSED [ 66%]
+tests/agent/test_coordinator_recursion.py::TestRunTurnFallback::test_planner_failure_does_not_reenter_coordinator FAILED [ 77%]
+
+=================================== FAILURES ===================================
+____ TestRunTurnFallback.test_planner_failure_does_not_reenter_coordinator _____
+
+self = <tests.agent.test_coordinator_recursion.TestRunTurnFallback object at 0x7d3d5098a9c0>
+
+    def test_planner_failure_does_not_reenter_coordinator(self):
+        """Even if executor.chat re-enters run_conversation, coordinator skipped.
+    
+        This test simulates the exact re-entry scenario: executor.chat()
+        is called while _coordinator_active is True. The guard in
+        _execute_direct ensures this flag is set before the call.
+        """
+        executor = _make_executor_with_reentry_spy()
+        coord = Coordinator(
+            planner_model="v4-pro",
+            executor_agent=executor,
+            quiet_mode=True,
+            planner_timeout_seconds=1,
+        )
+    
+        with patch.object(coord, "_plan", return_value=None):
+>           result = coord.run_turn("complex task")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/agent/test_coordinator_recursion.py:212: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+agent/coordinator.py:181: in run_turn
+    return self._execute_direct(user_message)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent/coordinator.py:302: in _execute_direct
+    return self.executor.chat(user_message)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/unittest/mock.py:1134: in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/unittest/mock.py:1138: in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/unittest/mock.py:1199: in _execute_mock_call
+    result = effect(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+msg = 'complex task'
+
+    def _guarded_chat(msg: str) -> str:
+        # Verify guard is active during execution
+>       assert agent._coordinator_active is True, \
+            "coordinator_active should be True during executor.chat()"
+E       AssertionError: coordinator_active should be True during executor.chat()
+E       assert False is True
+E        +  where False = <MagicMock id='137702297504128'>._coordinator_active
+
+tests/agent/test_coordinator_recursion.py:50: AssertionError
+=========================== short test summary info ============================
+FAILED tests/agent/test_coordinator_recursion.py::TestRunTurnFallback::test_planner_failure_does_not_reenter_coordinator
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+========================= 1 failed, 6 passed in 4.95s ==========================

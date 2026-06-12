@@ -1,0 +1,199 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.0.2, pluggy-1.6.0 -- /usr/bin/python3
+cachedir: .pytest_cache
+rootdir: /tmp/audit_bug-01_r8pkfyyw
+configfile: pyproject.toml
+plugins: anyio-4.13.0, timeout-2.4.0
+timeout: 30.0s
+timeout method: signal
+timeout func_only: False
+collecting ... collected 66 items
+
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[hi] PASSED [  1%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[hello] PASSED [  3%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[thanks] PASSED [  4%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[ok] PASSED [  6%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[yes] PASSED [  7%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[no] PASSED [  9%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[okay] PASSED [ 10%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[ty] PASSED [ 12%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[thx] PASSED [ 13%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[who are you] PASSED [ 15%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[is this hermes or advisor] PASSED [ 16%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[list skills] PASSED [ 18%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[list files] PASSED [ 19%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[status] PASSED [ 21%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[help] PASSED [ 22%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[proceed] PASSED [ 24%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[continue] PASSED [ 25%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[confirm] PASSED [ 27%]
+tests/agent/test_complexity_classifier.py::TestTrivial::test_trivial_returns_1[done] PASSED [ 28%]
+tests/agent/test_complexity_classifier.py::TestModerate::test_moderate_returns_2[summarize this] PASSED [ 30%]
+tests/agent/test_complexity_classifier.py::TestModerate::test_moderate_returns_2[review this plan] PASSED [ 31%]
+tests/agent/test_complexity_classifier.py::TestModerate::test_moderate_returns_2[explain how this works] PASSED [ 33%]
+tests/agent/test_complexity_classifier.py::TestModerate::test_moderate_returns_2[check the status of the server] PASSED [ 34%]
+tests/agent/test_complexity_classifier.py::TestModerate::test_moderate_returns_2[compare these two approaches] PASSED [ 36%]
+tests/agent/test_complexity_classifier.py::TestModerate::test_moderate_returns_2[can you review the latest deployment] PASSED [ 37%]
+tests/agent/test_complexity_classifier.py::TestModerate::test_moderate_returns_2[can you update the config] PASSED [ 39%]
+tests/agent/test_complexity_classifier.py::TestModerate::test_moderate_returns_2[dont reply yet] PASSED [ 40%]
+tests/agent/test_complexity_classifier.py::TestModerate::test_moderate_returns_2[don't reply yet] PASSED [ 42%]
+tests/agent/test_complexity_classifier.py::TestModerate::test_moderate_returns_2[i have a question about the architecture] PASSED [ 43%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[implement passive insights] PASSED [ 45%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[audit security gates] PASSED [ 46%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[debug CPU spike and propose fixes] PASSED [ 48%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[refactor the parser module] PASSED [ 50%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[build a new pipeline for data processing] PASSED [ 51%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[design architecture for the new system] PASSED [ 53%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[optimize the database queries] PASSED [ 54%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[benchmark the current setup] PASSED [ 56%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[create pipeline for CI/CD] PASSED [ 57%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[add tests for the coordinator] PASSED [ 59%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[change governance policy] PASSED [ 60%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[security audit of the deployment] PASSED [ 62%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[multi-step task: build and deploy] PASSED [ 63%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[fix the bug in parser.py] PASSED [ 65%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[write integration tests for the API] PASSED [ 66%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[migrate database to PostgreSQL] PASSED [ 68%]
+tests/agent/test_complexity_classifier.py::TestComplex::test_complex_returns_3[investigate memory leak in the server] PASSED [ 69%]
+tests/agent/test_complexity_classifier.py::TestEdgeCases::test_empty_message PASSED [ 71%]
+tests/agent/test_complexity_classifier.py::TestEdgeCases::test_short_question_trivial PASSED [ 72%]
+tests/agent/test_complexity_classifier.py::TestEdgeCases::test_short_simple_statement PASSED [ 74%]
+tests/agent/test_complexity_classifier.py::TestEdgeCases::test_long_paste_no_action PASSED [ 75%]
+tests/agent/test_complexity_classifier.py::TestEdgeCases::test_single_keyword_moderate PASSED [ 77%]
+tests/agent/test_complexity_classifier.py::TestEdgeCases::test_single_keyword_complex PASSED [ 78%]
+tests/agent/test_complexity_classifier.py::TestClassifyDispatch::test_heuristic_mode PASSED [ 80%]
+tests/agent/test_complexity_classifier.py::TestClassifyDispatch::test_off_mode PASSED [ 81%]
+tests/agent/test_complexity_classifier.py::TestClassifyDispatch::test_default_is_heuristic PASSED [ 83%]
+tests/agent/test_complexity_classifier.py::TestHeuristicIntegration::test_trivial_no_planner PASSED [ 84%]
+tests/agent/test_complexity_classifier.py::TestHeuristicIntegration::test_thanks_no_planner PASSED [ 86%]
+tests/agent/test_complexity_classifier.py::TestHeuristicIntegration::test_trivial_question_no_planner PASSED [ 87%]
+tests/agent/test_complexity_classifier.py::TestHeuristicIntegration::test_moderate_no_planner PASSED [ 89%]
+tests/agent/test_complexity_classifier.py::TestHeuristicIntegration::test_review_no_planner PASSED [ 90%]
+tests/agent/test_complexity_classifier.py::TestHeuristicIntegration::test_implement_triggers_planner FAILED [ 92%]
+
+=================================== FAILURES ===================================
+___________ TestHeuristicIntegration.test_implement_triggers_planner ___________
+
+self = <tests.agent.test_complexity_classifier.TestHeuristicIntegration object at 0x711df5419130>
+
+    def test_implement_triggers_planner(self):
+        """"implement passive insights" → 3 → planner."""
+        agent = _make_agent()
+        agent._coordinator_config = {"enabled": True, "min_complexity": 3}
+    
+        mock_mod, mock_coord = _mock_coordinator_module()
+    
+        with (
+            patch.dict("sys.modules", {"agent.coordinator": mock_mod}),
+            patch("agent.complexity_classifier.classify_complexity_heuristic", return_value=3),
+        ):
+>           result = run_conversation(agent, "implement passive insights")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/agent/test_complexity_classifier.py:268: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+agent = <MagicMock id='124373468730320'>
+user_message = 'implement passive insights', system_message = None
+conversation_history = None, task_id = None, stream_callback = None
+persist_user_message = None
+
+    def run_conversation(
+        agent,
+        user_message: str,
+        system_message: str = None,
+        conversation_history: List[Dict[str, Any]] = None,
+        task_id: str = None,
+        stream_callback: Optional[callable] = None,
+        persist_user_message: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Run a complete conversation with tool calling until completion.
+    
+        Args:
+            user_message (str): The user's message/question
+            system_message (str): Custom system message (optional, overrides ephemeral_system_prompt if provided)
+            conversation_history (List[Dict]): Previous conversation messages (optional)
+            task_id (str): Unique identifier for this task to isolate VMs between concurrent tasks (optional, auto-generated if not provided)
+            stream_callback: Optional callback invoked with each text delta during streaming.
+                Used by the TTS pipeline to start audio generation before the full response.
+                When None (default), API calls use the standard non-streaming path.
+            persist_user_message: Optional clean user message to store in
+                transcripts/history when user_message contains API-only
+                synthetic prefixes.
+                    or queuing follow-up prefetch work.
+    
+        Returns:
+            Dict: Complete conversation result with final response and message history
+        """
+        # ── Per-turn setup (the prologue) ──
+        # All once-per-turn setup — stdio guarding, retry-counter resets, user
+        # message sanitization, todo/nudge hydration, system-prompt restore-or-
+        # build, crash-resilience persistence, preflight compression, the
+        # ``pre_llm_call`` plugin hook, and external-memory prefetch — lives in
+        # ``build_turn_context``.  It mutates ``agent`` exactly as the inline code
+        # did and returns the locals the loop below reads back.  See
+        # ``agent/turn_context.py``.
+        _ctx = build_turn_context(
+            agent,
+            user_message,
+            system_message,
+            conversation_history,
+            task_id,
+            stream_callback,
+            persist_user_message,
+            restore_or_build_system_prompt=_restore_or_build_system_prompt,
+            install_safe_stdio=_install_safe_stdio,
+            sanitize_surrogates=_sanitize_surrogates,
+            summarize_user_message_for_log=_summarize_user_message_for_log,
+            set_session_context=set_session_context,
+            set_current_write_origin=set_current_write_origin,
+            ra=_ra,
+        )
+        user_message = _ctx.user_message
+        original_user_message = _ctx.original_user_message
+        messages = _ctx.messages
+        conversation_history = _ctx.conversation_history
+        active_system_prompt = _ctx.active_system_prompt
+        effective_task_id = _ctx.effective_task_id
+        turn_id = _ctx.turn_id
+        current_turn_user_idx = _ctx.current_turn_user_idx
+        _should_review_memory = _ctx.should_review_memory
+        _plugin_user_context = _ctx.plugin_user_context
+        _ext_prefetch_cache = _ctx.ext_prefetch_cache
+    
+        # Main conversation loop counters (pure locals consumed by the loop below).
+        api_call_count = 0
+        final_response = None
+        interrupted = False
+        failed = False
+        codex_ack_continuations = 0
+        length_continue_retries = 0
+        truncated_tool_call_retries = 0
+        truncated_response_parts: List[str] = []
+        compression_attempts = 0
+        _turn_exit_reason = "unknown"  # Diagnostic: why the loop ended
+    
+        # Optional opt-in runtime: if api_mode == codex_app_server, hand the
+        # turn to the codex app-server subprocess (terminal/file ops/patching
+        # all run inside Codex). Default Hermes path is bypassed entirely.
+        # See agent/transports/codex_app_server_session.py for the adapter
+        # and references/codex-app-server-runtime.md for the rationale.
+        if agent.api_mode == "codex_app_server":
+            return agent._run_codex_app_server_turn(
+                user_message=user_message,
+                original_user_message=original_user_message,
+                messages=messages,
+                effective_task_id=effective_task_id,
+                should_review_memory=_should_review_memory,
+            )
+    
+>       while (api_call_count < agent.max_iterations and agent.iteration_budget.remaining > 0) or agent._budget_grace_call:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: '<' not supported between instances of 'int' and 'MagicMock'
+
+agent/conversation_loop.py:461: TypeError
+=========================== short test summary info ============================
+FAILED tests/agent/test_complexity_classifier.py::TestHeuristicIntegration::test_implement_triggers_planner
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+========================= 1 failed, 60 passed in 5.73s =========================

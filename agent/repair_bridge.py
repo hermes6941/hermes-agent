@@ -777,47 +777,10 @@ def _call_llm(
 
     # Add keyword-list expansion template for heuristic classifier
     if failing_test_name == "test_implement_triggers_planner":
-        example_diff = (
-            "STRUCTURAL TEMPLATE — the function classify_complexity_heuristic "
-            "uses keyword-based detection with early returns. "
-            "Insert NEW detection blocks BEFORE existing ones, following this pattern:\n"
-            "```\n"
-            "    # ── NEW BLOCK: [description of what this detects] ──\n"
-            "    NEW_KEYWORDS = frozenset({\n"
-            "        \"example_word\",\n"
-            "        \"another_word\",\n"
-            "    })\n"
-            "    if any(w in NEW_KEYWORDS for w in words):\n"
-            "        return N\n"
-            "\n"
-            "    # Multi-word phrase detection:\n"
-            "    new_phrases = [\n"
-            "        \"multi word phrase\",\n"
-            "        \"another phrase\",\n"
-            "    ]\n"
-            "    for phrase in new_phrases:\n"
-            "        if phrase in msg_lower:\n"
-            "            return N\n"
-            "\n"
-            "    # Signal-word counting (N+ signals → return M):\n"
-            "    _SIGNAL_WORDS = frozenset({\n"
-            "        \"signal1\",\n"
-            "        \"signal2\",\n"
-            "    })\n"
-            "    signal_count = sum(\n"
-            "        1 for w in words if w.rstrip(\"?!.,;:\") in _SIGNAL_WORDS\n"
-            "    )\n"
-            "    if signal_count >= THRESHOLD:\n"
-            "        return N\n"
-            "```\n"
-            "Key patterns:\n"
-            "1. Each new detection block is a standalone section with its own comment header\n"
-            "2. Section is inserted BEFORE existing checks at the correct indentation level\n"
-            "3. Uses the existing `words` (tokenized), `msg_lower` (lowercase string),\n"
-            "   and pattern of early `return N`\n"
-            "4. frozenset for single-word sets, list for multi-word phrase lists\n"
-            "5. The function already uses all these patterns — match the existing style\n"
-        )
+        # Disabled: data-heavy keyword expansion (72 items) is beyond
+        # the bridge's structural template capability.
+        # The generic prompt + co-test context handles this case.
+        example_diff = ""
 
     # Add re-entrancy guard placement template for coordinator
     if failing_test_name == "test_planner_failure_does_not_reenter_coordinator":

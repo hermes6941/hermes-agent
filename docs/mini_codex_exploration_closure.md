@@ -1,7 +1,21 @@
 # Mini-Codex Exploration — Closure Document
 
 **Date:** 2026-06-12
-**Status:** EXPLORATION_CLOSED
+**Status:** EXPLORATION_CLOSED — PATTERN_REPAIR_FROZEN
+
+## Final Finding (Jun 12 2026)
+
+Every attempt to cluster real Hermes bugs into reusable patterns was disproven
+after manual audit:
+
+| Pattern | Initial heuristic | After manual audit |
+|---------|-----------------|-------------------|
+| Condition_tightening | 62% (18/29) | **~3.4%** (1/29) — heuristic counted any diff with `is True` |
+| Guard_addition | 90% (18/20) | **~0%** — 0 simple reproducible cases; all are complex multi-condition |
+| Static detection | 86% (25/29) | **~7-10%** — heuristic counted any diff with `==` |
+| Repair bridge templates | 2 patterns, 5/5 on benchmarks | **0/29** real bugs matched |
+
+**No pattern library, template set, or strategy retrieval system is justified.**
 
 ## What Was Built
 

@@ -234,3 +234,16 @@ Until then: **write defensive code, prefer `is True` and `is not None`, add test
 - Reasoning: `real_bug_corpus/real_bug_reasoning_dataset.json`
 - Condition tightening audit: `real_bug_corpus/condition_tightening_audit.json`
 - Static verify audit: `real_bug_corpus/static_verification_audit.json`
+
+## Important Caveat: Heuristic Inflation
+
+All pattern counts in this guide are based on manual audit of actual diffs.
+Earlier automated audits using heuristic classification (e.g., "diff contains
+`is True`" → "Boolean tightening") produced heavily inflated counts:
+
+- Heuristic: 62% condition_tightening → Manual: **3.4%**
+- Heuristic: 90% guard_addition → Manual: **no simple cases**
+- Heuristic: 86% statically detectable → Manual: **~7-10%**
+
+**Do not trust heuristic pattern counts without manual validation.**
+The numbers in this guide ARE manually validated.

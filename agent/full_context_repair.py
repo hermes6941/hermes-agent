@@ -17,6 +17,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+from codex_layer import BugCase, RepairContext, RepairResult
+from codex_layer.context import build_context as _build_context
+from codex_layer.prompt import build_prompt as _build_prompt
+
 logger = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -65,25 +69,6 @@ class RepairContext:
     constants: dict = field(default_factory=dict)  # file_path -> [constant lines]
     imports: dict = field(default_factory=dict)  # file_path -> [import lines]
     cross_file_snippets: dict = field(default_factory=dict)  # extra context
-
-
-@dataclass
-class RepairResult:
-    """Result of one repair attempt."""
-
-    bug_id: str
-    prompt: str = ""
-    llm_output: str = ""
-    patch_text: str = ""
-    diff_valid: bool = False
-    apply_ok: bool = False
-    syntax_ok: bool = False
-    test_result: str = ""
-    patch_matches_human: Optional[bool] = None
-    verify_verdict: str = ""
-    error: str = ""
-    runtime_seconds: float = 0.0
-    model_used: str = ""
 
 
 # ── Context builder ──────────────────────────────────────────────────────
@@ -379,14 +364,11 @@ CONTEXT_WARNING = (
 
 
 def build_prompt(bug_case: BugCase, ctx: RepairContext,
-                 arch_context: str = "", repair_brief: str = "") -> str:
-    """Build a structured prompt for the LLM to generate a patch.
-
-    If *arch_context* is provided, it is injected before the format
-    instructions to help the model understand cross-function coordination.
-    If *repair_brief* is provided, it replaces the file content section
-    entirely for a compact invariant-focused brief.
-    """
+                 arch_context: str = "", repair_brief: str = "",
+                 failure=None) -> str:
+    """Compatibility wrapper. Delegates to codex_layer."""
+    return _build_prompt(bug_case, ctx, arch_context=arch_context,
+                         repair_brief=repair_brief, failure=failure)
     parts = []
 
     # Bug context

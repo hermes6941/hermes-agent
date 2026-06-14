@@ -40,6 +40,77 @@ class RepairResult:
     runtime_seconds: float = 0.0
     model_used: str = ""
 
+    def to_report(self) -> str:
+        """Format this result as an evidence-driven Pro Verdict report."""
+        from codex_layer.report_gate import (
+            Report, Claim, Evidence, SelfChallenge,
+            VERIFIED, PARTIAL, UNVERIFIED,
+            HIGH, MEDIUM, LOW,
+        )
+
+        report = Report(f"Repair Result: {self.bug_id}")
+
+        # Claim 1: Pipeline execution
+        pipeline_success = not self.error and self.diff_valid
+        pipeline_evidence = [
+            Evidence("metric", f"diff_valid={self.diff_valid}"),
+            Evidence("metric", f"apply_ok={self.apply_ok}"),
+            Evidence("metric", f"syntax_ok={self.syntax_ok}"),
+            Evidence("metric", f"runtime={self.runtime_seconds:.1f}s"),
+        ]
+        if self.error:
+            pipeline_evidence.append(Evidence("log", f"error={self.error}"))
+        if self.patch_text:
+            pipeline_evidence.append(Evidence("file", f"patch_text ({len(self.patch_text)} chars)"))
+
+        report.add_claim(Claim(
+            statement="Repair pipeline executed successfully",
+            evidence=pipeline_evidence,
+            self_challenge=SelfChallenge(
+                "Pipeline may have succeeded mechanically but produced "
+                "semantically incorrect patches that don't fix the bug."
+            ),
+            verification=VERIFIED if pipeline_success else PARTIAL,
+            confidence=HIGH if pipeline_success else MEDIUM,
+            confidence_reason=(
+                "All pipeline stages completed" if pipeline_success
+                else f"Pipeline halted at: {self.error[:80] if self.error else 'patch stage'}"
+            ),
+            caveats=["Mechanical success ≠ semantic correctness"],
+        ))
+
+        # Claim 2: Test result
+        test_passed = "passed" in self.test_result.lower() and "failed" not in self.test_result.lower() if self.test_result else False
+        report.add_claim(Claim(
+            statement=f"Repair test result: {self.test_result[:80] if self.test_result else 'N/A'}",
+            evidence=[Evidence("log", self.test_result[:200] if self.test_result else "No test output")],
+            self_challenge=SelfChallenge(
+                "Tests may not cover all edge cases. A passing test could "
+                "be masking regressions."
+            ),
+            verification=VERIFIED if test_passed else PARTIAL,
+            confidence=HIGH if test_passed else MEDIUM,
+            confidence_reason="Test exit code and output available" if self.test_result else "No test was run",
+            caveats=["Test coverage completeness unknown"],
+        ))
+
+        # Claim 3: Model used
+        report.add_claim(Claim(
+            statement=f"Model: {self.model_used or 'default'}",
+            evidence=[Evidence("config", f"model_used={self.model_used}")],
+            self_challenge=SelfChallenge(
+                "Model routing may not be verified at the proxy level. "
+                "The configured model name may not match the actual inference backend."
+            ),
+            verification=PARTIAL,
+            confidence=MEDIUM,
+            confidence_reason="Model name from pipeline config, not verified at inference",
+            caveats=["LiteLLM proxy routing may differ from configured model name"],
+        ))
+
+        from codex_layer.report_validator import validate_report
+        return validate_report(report.format())
+
 
 # ── Architecture context helper (optional) ───────────────────────────────
 

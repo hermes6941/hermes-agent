@@ -15,7 +15,7 @@ Usage:
 from codex_layer.context import BugCase, RepairContext, build_context, derive_targeted_test
 from codex_layer.prompt import build_prompt
 from codex_layer.diff_parser import parse_diff
-from codex_layer.repair import repair
+from codex_layer.repair import repair, RepairResult
 from codex_layer.architecture import extract_architecture, format_architecture
 from codex_layer.workspace_discovery import discover_files
 

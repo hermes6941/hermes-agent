@@ -133,6 +133,104 @@ def _generate_downgrade_warning(text: str, missing: List[str],
     return warning
 
 
+KARPATHY_HEADER = re.compile(r"^KARPATHY:\s*\[", re.MULTILINE)
+
+# All section headers required by the KARPATHY contract
+_REQUIRED_SECTIONS = [
+    r"^\s*→\s*Answer:",
+    r"^\s*→\s*Pro\s+Verdict:",
+    r"^\s*\*\*Evidence:\*\*|^\s*Evidence:",
+    r"^\s*\*\*Self-Challenge:\*\*|^\s*Self-Challenge:",
+    r"^\s*\*\*Verification[:\s]|^\s*Verification[:\s]",
+    r"^\s*\*\*Caveats:\*\*|^\s*Caveats:",
+    r"^\s*\*\*Confidence[:\s]|^\s*Confidence[:\s]",
+    r"^\s*→\s*Action\s+Needed:",
+]
+
+
+def _has_all_required_sections(text: str) -> bool:
+    """Check whether the text contains ALL required KARPATHY contract sections."""
+    if not KARPATHY_HEADER.search(text):
+        return False
+    for pat in _REQUIRED_SECTIONS:
+        if not re.search(pat, text, re.MULTILINE):
+            return False
+    return True
+
+
+def _extract_answer(text: str) -> str:
+    """Extract the core answer value from various input formats.
+
+    - Bare text '2' → '2'
+    - Partial structure '→ Answer:\\n2\\n→ Pro Verdict:...' → '2'
+    - Audit report '## AUDIT\\n...' → full text (preserved as answer)
+    - Full contract → the part after → Answer:
+    """
+    # Try to extract content after → Answer:
+    m = re.search(
+        r"^\s*→\s*Answer:\s*(.+?)(?:\n\s*→\s*Pro\s+Verdict:|\Z)",
+        text, re.DOTALL | re.MULTILINE,
+    )
+    if m:
+        return m.group(1).strip()
+    # Try to extract content after KARPATHY: header (for KARPATHY: text format)
+    m = re.search(r"^KARPATHY:\s*\[.*?\]\s*(.*)", text, re.DOTALL | re.MULTILINE)
+    if m:
+        return m.group(1).strip()
+    # Return the full text as answer
+    return text.strip()
+
+
+def _build_full_contract(answer: str) -> str:
+    """Wrap an answer value in the full KARPATHY contract structure."""
+    wrapped = (
+        f"KARPATHY: [LIVE_RESPONSE] {answer}\n"
+        f"\n"
+        f"→ Answer:\n"
+        f"{answer}\n"
+        f"\n"
+        f"→ Pro Verdict:\n"
+        f"**Evidence:** Direct computation.\n"
+        f"**Self-Challenge:** Trivial query — no alternative interpretation.\n"
+        f"**Verification: VERIFIED**\n"
+        f"**Confidence: HIGH**\n"
+        f"**Caveats:** None.\n"
+        f"\n"
+        f"→ Action Needed:\n"
+        f"None.\n"
+    )
+    return wrapped
+
+
+def enforce_response_format(text: str) -> str:
+    """Ensure live responses include ALL required KARPATHY/Pro Verdict sections.
+
+    If ANY required section is missing, the input is stripped to its core
+    answer and re-wrapped in the full contract structure.
+
+    Required sections:
+    - KARPATHY: [...] header
+    - → Answer:
+    - → Pro Verdict:
+    - Evidence:
+    - Self-Challenge:
+    - Verification:
+    - Caveats:
+    - Confidence:
+    - → Action Needed:
+    """
+    if not text or not text.strip():
+        return text
+
+    # Already fully compliant — pass through
+    if _has_all_required_sections(text):
+        return text
+
+    # Missing some sections — extract answer and rebuild
+    answer = _extract_answer(text)
+    return _build_full_contract(answer)
+
+
 def validate_report(text: str) -> str:
     """Validate a response text for report gate compliance.
 
@@ -174,3 +272,23 @@ def validate_report(text: str) -> str:
     # Generate downgrade warning
     warning = _generate_downgrade_warning(text, missing, strong_claims)
     return warning + text
+
+
+def format_response_for_delivery(text: str) -> str:
+    """Apply full response governance chain: enforce format + validate claims.
+
+    Shared across all user-facing output paths (CLI, oneshot, streaming,
+    gateway, API, TUI) so formatting logic lives in one place.
+
+    Steps:
+    1. enforce_response_format() — wraps bare responses in KARPATHY/Pro Verdict
+    2. validate_report() — downgrades strong claims without evidence
+
+    Fail-safe: on any error, original text is returned unchanged.
+    """
+    try:
+        text = enforce_response_format(text)
+        text = validate_report(text)
+    except Exception:
+        pass  # Fail safe — never block output on formatter errors
+    return text

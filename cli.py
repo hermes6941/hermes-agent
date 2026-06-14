@@ -2010,20 +2010,29 @@ def _terminal_width_for_streaming() -> int:
     return max(20, cols - len(_STREAM_PAD) - 2)
 
 
+def _format_for_delivery(text: str) -> str:
+    """Apply response governance to text before user delivery.
+
+    Delegates to codex_layer.report_validator.format_response_for_delivery.
+    Shared across all CLI output paths (non-stream, stream, -q) so
+    formatting logic lives in one place.
+    """
+    try:
+        from codex_layer.report_validator import format_response_for_delivery
+
+        return format_response_for_delivery(text)
+    except Exception:
+        return text
+
+
 def _render_final_assistant_content(text: str, mode: str = "render"):
     """Render final assistant content as markdown, stripped text, or raw text.
 
-    Passes text through validate_report() before rendering to ensure
-    KARPATHY Pro Verdict responses include evidence, self-challenge,
-    verification status, caveats, and confidence for strong claims.
+    Applies response governance (enforce_response_format + validate_report)
+    via _format_for_delivery before rendering.
     """
-    # Run report validation before rendering — catches COMPLETE,
-    # production-ready, bottleneck, highest-ROI claims without evidence
-    try:
-        from codex_layer.report_validator import validate_report
-        text = validate_report(text)
-    except Exception:
-        pass  # Fail safe — don't block output if validator errors
+    # Apply response governance before rendering
+    text = _format_for_delivery(text)
 
     from rich.markdown import Markdown
 
@@ -4597,6 +4606,10 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin):
         partial lines and emits complete lines via _cprint to work
         reliably with prompt_toolkit's patch_stdout.
 
+        When response governance is active (default), tokens are buffered
+        and ONLY the final formatted response is displayed — raw unformatted
+        tokens are never user-visible.
+
         Reasoning/thinking blocks (<REASONING_SCRATCHPAD>, <think>, etc.)
         are suppressed during streaming since they'd display raw XML tags.
         The agent strips them from the final response anyway.
@@ -4605,12 +4618,19 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin):
         about to execute).  Flushes any open boxes and resets state so
         tool feed lines render cleanly between turns.
         """
-        if text is None:
-            self._flush_stream()
-            self._reset_stream_state()
+        # Governance mode: buffer all tokens, do NOT display raw text.
+        # The formatted response is shown by _process_response after the
+        # complete response is assembled and passed through format_for_delivery.
+        # _stream_started/_stream_box_opened remain False so the post-processing
+        # path falls through to the formatted non-streaming Panel.
+        if text is not None:
+            if text:
+                self._governance_buf = getattr(self, "_governance_buf", "") + text
             return
-        if not text:
-            return
+        # text is None: turn boundary — flush and reset
+        self._flush_stream()
+        self._reset_stream_state()
+        return
 
         self._stream_started = True
 
@@ -10134,8 +10154,23 @@ class HermesCLI(CLIAgentSetupMixin, CLICommandsMixin):
                     _cprint(f"\n{_ACCENT}╰{'─' * (w - 2)}╯{_RST}")
                 elif already_streamed:
                     # Response was already streamed token-by-token with box framing;
-                    # _flush_stream() already closed the box. Skip Rich Panel.
-                    pass
+                    # _flush_stream() already closed the box.
+                    # But the streamed output was bare (no KARPATHY header) — apply
+                    # response governance and re-show the formatted version so the
+                    # user sees the required Pro Verdict structure.
+                    _formatted = _format_for_delivery(response)
+                    if _formatted != response:
+                        _chat_console = ChatConsole()
+                        _chat_console.print(Panel(
+                            _render_final_assistant_content(response, mode=self.final_response_markdown),
+                            title=f"[{_resp_color} bold]{label} (reformatted)[/]",
+                            title_align="left",
+                            border_style=_resp_color,
+                            style=_resp_text,
+                            box=rich_box.HORIZONTALS,
+                            padding=(1, 4),
+                            width=self._scrollback_box_width(),
+                        ))
                 else:
                     _chat_console = ChatConsole()
                     _chat_console.print(Panel(
@@ -13483,7 +13518,7 @@ def main(
                         ):
                             print(f"Error: {result['error']}", file=sys.stderr)
                         elif response:
-                            print(response)
+                            print(_format_for_delivery(response))
 
                         # Kanban goal-loop mode: a worker spawned for a
                         # goal_mode card keeps working in THIS session until an

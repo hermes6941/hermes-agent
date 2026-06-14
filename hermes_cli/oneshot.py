@@ -219,8 +219,17 @@ def run_oneshot(
         return 1
 
     assert response is not None  # narrowed by the empty-response guard above
-    real_stdout.write(response)
-    if not response.endswith("\n"):
+    # Apply response governance before delivering to user.
+    # Wraps bare responses in KARPATHY/Pro Verdict, downgrades strong claims
+    # without evidence. Shared with CLI, streaming, and background paths.
+    try:
+        from codex_layer.report_validator import format_response_for_delivery
+
+        formatted = format_response_for_delivery(response)
+    except Exception:
+        formatted = response  # Fail safe
+    real_stdout.write(formatted)
+    if not formatted.endswith("\n"):
         real_stdout.write("\n")
     real_stdout.flush()
     return 0

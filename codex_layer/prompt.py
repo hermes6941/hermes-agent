@@ -186,11 +186,36 @@ def build_prompt(bug_case: BugCase, ctx: RepairContext,
         parts.append(repair_brief)
         parts.append("")
     else:
+        # Determine which files get full content vs. stub-only.
+        # Only HIGH-confidence TARGETED_EXCERPT files (the "affected"
+        # targets with keyword-matched functions) get full content.
+        # All other files — support files, FULL_FILE misses, LOW-confidence
+        # excerpts — get a short stub.
+        #
+        # If no affected targets exist (e.g. no keyword matches in any file),
+        # fall back to old behavior: include everything.
+        if affected:
+            high_priority = set(affected)
+        else:
+            # Fallback: include all files
+            high_priority = set(ctx.files.keys())
+
+        support_files = set(ctx.files.keys()) - high_priority
+
         for file_path in sorted(ctx.files.keys()):
             ext = Path(file_path).suffix
             lang = "python" if ext == ".py" else (ext.lstrip(".") if ext else "text")
             mode = ctx.context_mode.get(file_path, "UNKNOWN")
             meta = ctx.context_metadata.get(file_path, {})
+            is_high = file_path in high_priority
+
+            if not is_high:
+                # Support file: short stub, no code content
+                parts.append(f"## Support file: {file_path}")
+                parts.append(f"(Content omitted: no high-confidence target match in this file)")
+                parts.append("")
+                continue
+
             parts.append(f"## File: {file_path}")
 
             if mode == "TARGETED_EXCERPT":

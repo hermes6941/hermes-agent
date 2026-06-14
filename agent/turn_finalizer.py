@@ -260,6 +260,18 @@ def finalize_turn(
         except Exception as _exp_err:
             logger.debug("turn-completion explainer failed: %s", _exp_err)
 
+    # Report gate: validate KARPATHY Pro Verdict responses before delivery.
+    # Catches all paths including streamed output. Safe — exceptions are caught.
+    if final_response and not interrupted:
+        try:
+            from codex_layer.report_validator import validate_report
+            validated = validate_report(final_response)
+            if validated != final_response:
+                final_response = validated
+                _response_transformed = True
+        except Exception:
+            pass  # Fail safe — don't block response
+
     _response_transformed = False
 
     # Plugin hook: transform_llm_output

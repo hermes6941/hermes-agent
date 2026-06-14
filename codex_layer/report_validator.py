@@ -237,14 +237,33 @@ def validate_report(text: str) -> str:
     If strong claims are found without evidence/self-challenge,
     prepend a downgrade warning.
 
+    Idempotent: if text already contains a Report Gate Warning,
+    returns unchanged to prevent duplicate warnings.
+
     Returns the (possibly modified) text.
     """
     if not text:
         return text
 
+    # INVESTIGATION_GOVERNOR check — prevent premature closure claims
+    governor_warning = ""
+    try:
+        from codex_layer.investigation_governor import check_gate, generate_warning
+        passes, score, _ = check_gate(text)
+        if not passes and "⚠️ **INVESTIGATION_GOVERNOR**" not in text:
+            governor_warning = generate_warning(text, score)
+    except Exception:
+        pass  # Fail safe
+
+    # Already has a warning — skip to prevent duplication
+    if "⚠️ **Report Gate Warning**" in text:
+        return text
+
     strong_claims = _find_strong_claims(text)
     if not strong_claims:
         # No strong claims — gate passes
+        if governor_warning:
+            return governor_warning + text
         return text
 
     has_evidence = _has_pattern(text, EVIDENCE_PATTERNS)
@@ -267,10 +286,14 @@ def validate_report(text: str) -> str:
 
     if not missing:
         # All required sections present — gate passes
+        if governor_warning:
+            return governor_warning + text
         return text
 
     # Generate downgrade warning
     warning = _generate_downgrade_warning(text, missing, strong_claims)
+    if governor_warning:
+        return governor_warning + warning + text
     return warning + text
 
 

@@ -235,6 +235,57 @@ class TestResponseGovernanceCoverage:
         assert "Paris" in answer_part
 
 
+class TestReportGateDedup:
+    """Tests that validate_report does not produce duplicate warnings."""
+
+    def test_invalid_report_one_warning(self):
+        """A report with strong claims but no evidence gets exactly one warning."""
+        text = "COMPLETE. Everything works. No evidence provided."
+        result = validate_report(text)
+        assert "⚠️ **Report Gate Warning**" in result
+        # Only one warning block
+        assert result.count("⚠️ **Report Gate Warning**") == 1
+
+    def test_valid_report_zero_warnings(self):
+        """A fully compliant report gets zero warnings."""
+        text = """KARPATHY: [TEST] Done
+
+→ Answer:
+Done
+
+→ Pro Verdict:
+**Evidence:** Test evidence.
+**Self-Challenge:** None needed.
+**Verification: VERIFIED**
+**Confidence: HIGH**
+**Caveats:** None.
+
+→ Action Needed:
+None."""
+        result = validate_report(text)
+        assert "⚠️ **Report Gate Warning**" not in result
+        assert result == text
+
+    def test_double_validate_no_duplicate(self):
+        """Calling validate_report twice on the same text produces one warning."""
+        text = "COMPLETE. Everything works. No evidence."
+        first = validate_report(text)
+        assert first.count("⚠️ **Report Gate Warning**") == 1
+        second = validate_report(first)
+        assert second.count("⚠️ **Report Gate Warning**") == 1
+        assert second == first  # Exactly the same output
+
+    def test_format_for_delivery_then_validate_no_duplicate(self):
+        """format_response_for_delivery + validate_report on same text = one warning."""
+        text = "COMPLETE."
+        governed = format_response_for_delivery(text)
+        # governed text has all required sections (enforce_response_format wrapped it)
+        # So validate_report shouldn't add a warning
+        result = validate_report(governed)
+        assert "⚠️ **Report Gate Warning**" not in result
+        assert result == governed
+
+
 class TestFormatResponseForDelivery:
     """Tests for format_response_for_delivery — the shared governance wrapper."""
 

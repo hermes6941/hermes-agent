@@ -285,6 +285,20 @@ def build_prompt(bug_case: BugCase, ctx: RepairContext,
     parts.append("target_function: <name of the function to modify>")
     parts.append("new_code: <indented code to insert or replacement text>")
     parts.append("")
+    parts.append("For fixes requiring multiple unrelated edits in the same file,")
+    parts.append("you may use the multi-operation format:")
+    parts.append("")
+    parts.append("EDIT_INTENT:")
+    parts.append("file: <path>")
+    parts.append("target_function: <function name>")
+    parts.append("operations:")
+    parts.append("  - operation: insert_before")
+    parts.append("    anchor: <first anchor>")
+    parts.append("    new_code: <first code block>")
+    parts.append("  - operation: insert_before")
+    parts.append("    anchor: <second anchor>")
+    parts.append("    new_code: <second code block>")
+    parts.append("")
     parts.append(
         "Format 2: standard unified diff (use only if Format 1 "
         "does not apply):"

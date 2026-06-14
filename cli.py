@@ -2011,7 +2011,20 @@ def _terminal_width_for_streaming() -> int:
 
 
 def _render_final_assistant_content(text: str, mode: str = "render"):
-    """Render final assistant content as markdown, stripped text, or raw text."""
+    """Render final assistant content as markdown, stripped text, or raw text.
+
+    Passes text through validate_report() before rendering to ensure
+    KARPATHY Pro Verdict responses include evidence, self-challenge,
+    verification status, caveats, and confidence for strong claims.
+    """
+    # Run report validation before rendering — catches COMPLETE,
+    # production-ready, bottleneck, highest-ROI claims without evidence
+    try:
+        from codex_layer.report_validator import validate_report
+        text = validate_report(text)
+    except Exception:
+        pass  # Fail safe — don't block output if validator errors
+
     from rich.markdown import Markdown
 
     # Estimate the cells available to the rendered table.  The Panel

@@ -310,7 +310,11 @@ def format_response_for_delivery(text: str) -> str:
     Fail-safe: on any error, original text is returned unchanged.
     """
     try:
-        text = enforce_response_format(text)
+        # If text already has a Report Gate Warning (from turn_finalizer or
+        # other pre-processing), skip enforce_response_format to prevent
+        # double-wrapping. validate_report() is idempotent and will skip.
+        if "⚠️ **Report Gate Warning**" not in text:
+            text = enforce_response_format(text)
         text = validate_report(text)
     except Exception:
         pass  # Fail safe — never block output on formatter errors

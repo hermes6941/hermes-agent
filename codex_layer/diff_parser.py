@@ -42,16 +42,22 @@ def validate_diff_syntax(diff_text: str) -> bool:
 INSERT_BEFORE = "insert_before"
 INSERT_AFTER = "insert_after"
 REPLACE = "replace"
+CONDITION_EDIT = "condition_edit"
 
 
 @dataclass
 class EditOperation:
     """A single edit operation within an EditIntent."""
-    operation: str = ""  # insert_before | insert_after | replace
+    operation: str = ""  # insert_before | insert_after | replace | condition_edit
     anchor: str = ""
     new_code: str = ""
+    # condition_edit fields
+    old_condition: str = ""
+    new_condition: str = ""
 
     def is_valid(self) -> bool:
+        if self.operation == CONDITION_EDIT:
+            return bool(self.anchor and self.old_condition and self.new_condition)
         return bool(self.operation and self.new_code)
 
 
@@ -69,6 +75,9 @@ class EditIntent:
     operation: str = ""
     anchor: str = ""
     new_code: str = ""
+    # condition_edit single-operation fields
+    old_condition: str = ""
+    new_condition: str = ""
     # Multiple operations
     operations: List[EditOperation] = field(default_factory=list)
 
@@ -77,12 +86,21 @@ class EditIntent:
             return False
         if self.operations:
             return all(op.is_valid() for op in self.operations)
+        if self.operation == CONDITION_EDIT:
+            return bool(self.anchor and self.old_condition and self.new_condition)
         return bool(self.operation and self.new_code)
 
     def get_operations(self) -> List[EditOperation]:
         """Return all operations (converting single format if needed)."""
         if self.operations:
             return self.operations
+        if self.operation == CONDITION_EDIT:
+            return [EditOperation(
+                operation=self.operation,
+                anchor=self.anchor,
+                old_condition=self.old_condition,
+                new_condition=self.new_condition,
+            )]
         if self.operation and self.new_code:
             return [EditOperation(
                 operation=self.operation,
@@ -121,6 +139,18 @@ def _find_anchor_line(lines: List[str], anchor: str,
             return True
         return fn_start <= line_idx < (fn_end or len(lines))
 
+    # If anchor is too generic (2 words or fewer) and target_function is set,
+    # auto-resolve to the function definition line.
+    if anchor and target_function and len(anchor.strip().split()) <= 2:
+        # Try to match just the function signature line
+        if fn_start is not None:
+            return fn_start
+        # Fallback: search for def target_function
+        for i, line in enumerate(lines):
+            stripped = line.strip()
+            if stripped.startswith("def ") and target_function in stripped:
+                return i
+
     anchor_lines_list = anchor.split("\n")
     if len(anchor_lines_list) > 1:
         first_line = anchor_lines_list[0].strip()
@@ -151,6 +181,37 @@ def _find_anchor_line(lines: List[str], anchor: str,
     return None
 
 
+def _normalize_indent(code_text: str, target_indent: int) -> str:
+    """Normalize replacement indentation to match target_indent while
+    preserving relative nested indentation.
+
+    Algorithm:
+    1. Compute replacement_base_indent from first non-empty line.
+    2. For each non-empty line: final_indent = target_indent + (line_indent - base_indent)
+    3. Preserve blank lines unchanged.
+    """
+    lines = code_text.splitlines(keepends=True)
+    base_indent = None
+    for line in lines:
+        stripped = line.strip()
+        if stripped:
+            base_indent = len(line) - len(line.lstrip())
+            break
+    if base_indent is None:
+        return code_text  # all blank — return unchanged
+
+    result = []
+    for line in lines:
+        if not line.strip():
+            result.append(line)  # blank line — preserve as-is
+        else:
+            current_indent = len(line) - len(line.lstrip())
+            relative_indent = max(current_indent - base_indent, 0)
+            final_indent = target_indent + relative_indent
+            result.append(" " * final_indent + line.lstrip())
+    return "".join(result)
+
+
 def _apply_operation(lines: List[str], op: EditOperation,
                      target_function: str) -> tuple:
     """Apply one edit operation to a list of lines.
@@ -170,9 +231,49 @@ def _apply_operation(lines: List[str], op: EditOperation,
         insert_lines = op.new_code.splitlines(keepends=True)
         new_lines[anchor_idx + 1:anchor_idx + 1] = insert_lines
     elif op.operation == REPLACE:
-        new_lines[anchor_idx] = op.new_code
-        if not op.new_code.endswith("\n"):
+        # Normalize replacement indentation to anchor's level
+        anchor_indent = len(lines[anchor_idx]) - len(lines[anchor_idx].lstrip())
+        replacement = _normalize_indent(op.new_code, anchor_indent)
+        new_lines[anchor_idx] = replacement
+        if not replacement.endswith("\n"):
             new_lines[anchor_idx] += "\n"
+        # If new_code is multi-line, the anchor was a block header (e.g. def)
+        # Remove old body lines (more indented than anchor) after replacement
+        if "\n" in replacement.rstrip("\n"):
+            remove_end = anchor_idx + 1
+            while remove_end < len(new_lines):
+                stripped = new_lines[remove_end]
+                if not stripped.strip():
+                    remove_end += 1
+                    continue
+                line_indent = len(stripped) - len(stripped.lstrip())
+                if line_indent > anchor_indent:
+                    remove_end += 1
+                else:
+                    break
+            del new_lines[anchor_idx + 1:remove_end]
+    elif op.operation == CONDITION_EDIT:
+        # Replace only the condition expression in the anchor line.
+        # Preserve everything else (indentation, body, surrounding code).
+        # Search across all anchor lines for the condition expression.
+        anchor_line = new_lines[anchor_idx]
+        if op.old_condition in anchor_line:
+            new_lines[anchor_idx] = anchor_line.replace(
+                op.old_condition, op.new_condition, 1
+            )
+        else:
+            # Multi-line anchor: check subsequent lines
+            found = False
+            for offset in range(1, min(5, len(new_lines) - anchor_idx)):
+                check_line = new_lines[anchor_idx + offset]
+                if op.old_condition in check_line:
+                    new_lines[anchor_idx + offset] = check_line.replace(
+                        op.old_condition, op.new_condition, 1
+                    )
+                    found = True
+                    break
+            if not found:
+                return lines, False
     else:
         return lines, False
 
@@ -274,9 +375,9 @@ def extract_edit_intent(llm_output: str) -> Optional[EditIntent]:
                     clean_lines.append(stripped)
                 clean_text = "\n".join(clean_lines)
                 
-                op = _parse_field(clean_text, "operation:",)
-                anchor = _parse_field(clean_text, "anchor:",)
-                new_code = _parse_field(clean_text, "new_code:",)
+                op = _parse_field(clean_text, "operation:",).strip()
+                anchor = _parse_field(clean_text, "anchor:",).strip()
+                new_code = _collect_multiline(clean_text, "new_code:")
                 if op:
                     intent.operations.append(EditOperation(
                         operation=op,
@@ -285,12 +386,93 @@ def extract_edit_intent(llm_output: str) -> Optional[EditIntent]:
                     ))
     else:
         # Old format: single operation
-        intent.file = _parse_field(block, "file:")
-        intent.operation = _parse_field(block, "operation:", "insert_before")
-        intent.anchor = _parse_field(block, "anchor:", "")
-        intent.target_function = _parse_field(block, "target_function:", "")
-        intent.new_code = _parse_field(block, "new_code:", "")
+        intent.file = _parse_field(block, "file:").strip()
+        intent.operation = _parse_field(block, "operation:", "insert_before").strip()
+        intent.anchor = _parse_field(block, "anchor:", "").strip()
+        intent.target_function = _parse_field(block, "target_function:", "").strip()
+        intent.new_code = _collect_multiline(block, "new_code:")
 
+    return intent
+
+
+def extract_all_edit_intents(llm_output: str) -> list:
+    """Extract ALL structured EditIntent blocks from LLM output.
+
+    Handles multiple EDIT_INTENT: blocks separated by blank lines
+    (one per file for multi-file patches).
+
+    Returns list of EditIntent objects, one per EDIT_INTENT: block.
+    Returns empty list if none found.
+    """
+    start_marker = "EDIT_INTENT:"
+    results = []
+    remaining = llm_output
+    while True:
+        idx = remaining.find(start_marker)
+        if idx < 0:
+            break
+        # Extract this block: from start_marker to next EDIT_INTENT: or end
+        block_start = idx + len(start_marker)
+        next_idx = remaining.find(start_marker, block_start)
+        if next_idx < 0:
+            block = remaining[idx:]
+        else:
+            block = remaining[idx:next_idx]
+        
+        intent = _parse_single_intent(block)
+        if intent and intent.is_valid():
+            results.append(intent)
+        
+        if next_idx < 0:
+            break
+        remaining = remaining[next_idx:]
+    return results
+
+
+def _parse_single_intent(block: str) -> Optional[EditIntent]:
+    """Parse a single EDIT_INTENT block (may start with or without marker)."""
+    if not block.strip():
+        return None
+    # Remove the marker if present
+    text = block.strip()
+    if text.startswith("EDIT_INTENT:"):
+        text = text[len("EDIT_INTENT:"):].strip()
+    intent = EditIntent()
+    
+    has_operations = "operations:" in text.lower()
+    
+    if has_operations:
+        intent.file = _parse_field(text, "file:")
+        intent.target_function = _parse_field(text, "target_function:")
+        ops_block = _extract_ops_block(text)
+        if ops_block:
+            op_blocks = re.split(r'\n\s*-\s*', ops_block)
+            for ob in op_blocks:
+                ob = ob.strip()
+                if not ob:
+                    continue
+                lines = ob.split("\n")
+                clean_lines = []
+                for line in lines:
+                    stripped = line.strip()
+                    if stripped.startswith("- "):
+                        stripped = stripped[2:].strip()
+                    clean_lines.append(stripped)
+                clean_text = "\n".join(clean_lines)
+                op = _parse_field(clean_text, "operation:",).strip()
+                anchor = _parse_field(clean_text, "anchor:",).strip()
+                new_code = _collect_multiline(clean_text, "new_code:")
+                if op:
+                    intent.operations.append(EditOperation(
+                        operation=op, anchor=anchor, new_code=new_code,
+                    ))
+    else:
+        intent.file = _parse_field(text, "file:").strip()
+        intent.operation = _parse_field(text, "operation:", "insert_before").strip()
+        intent.anchor = _parse_field(text, "anchor:", "").strip()
+        intent.target_function = _parse_field(text, "target_function:", "").strip()
+        intent.new_code = _collect_multiline(text, "new_code:")
+    
     return intent
 
 
@@ -300,6 +482,10 @@ def _parse_field(block: str, key: str, default: str = "") -> str:
     Handles both:
       operation: insert_before
       - operation: insert_before
+
+    Leading whitespace in the value is preserved (important for code indentation).
+    Exactly one space separator (the space between 'key:' and 'value') is stripped.
+    Callers should .strip() the result if they expect clean keyword/name values.
     """
     key_lower = key.lower()
     for line in block.split("\n"):
@@ -308,7 +494,11 @@ def _parse_field(block: str, key: str, default: str = "") -> str:
         if stripped.startswith("- "):
             stripped = stripped[2:].strip()
         if stripped.lower().startswith(key_lower):
-            return stripped[len(key):].strip()
+            raw = stripped[len(key):]
+            # Remove exactly one space separator if present
+            if raw.startswith(" "):
+                raw = raw[1:]
+            return raw
     return default
 
 
@@ -320,3 +510,46 @@ def _extract_ops_block(block: str) -> str:
             if idx >= 0:
                 return block[idx + len("operations:"):].strip()
     return ""
+
+
+def _collect_multiline(block: str, key: str) -> str:
+    """Collect a field value that may span multiple indented lines.
+
+    After the 'key: value' line, subsequent lines with deeper indentation
+    are captured as continuation. Stops at blank line or non-indented line.
+
+    Example:
+        new_code: def divide(a, b):
+            if b == 0:
+                return None
+            return a / b
+    """
+    key_lower = key.lower()
+    lines = block.split("\n")
+    result_lines = []
+    collecting = False
+    field_indent = 0
+
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("- "):
+            stripped = stripped[2:].strip()
+
+        if not collecting:
+            if stripped.lower().startswith(key_lower):
+                raw = stripped[len(key):]
+                if raw.startswith(" "):
+                    raw = raw[1:]
+                if raw:
+                    result_lines.append(raw)
+                collecting = True
+                field_indent = len(line) - len(line.lstrip())
+        else:
+            if not line.strip():
+                break  # blank line = end
+            if len(line) - len(line.lstrip()) > field_indent:
+                result_lines.append(line.rstrip("\n"))
+            else:
+                break
+
+    return "\n".join(result_lines) if result_lines else ""

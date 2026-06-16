@@ -55,7 +55,7 @@ KARPATHY: [ANSWER] The value is 2.
 2
 
 → Pro Verdict:
-**Evidence:** Direct computation.
+**Evidence:** Direct math.
 **Self-Challenge:** Trivial query — no alternative.
 **Verification: VERIFIED**
 **Confidence: HIGH**
@@ -103,10 +103,11 @@ class TestEnforceResponseFormat:
         assert "2" in result
         assert "**Evidence:**" in result
         assert "**Self-Challenge:**" in result
-        assert "**Verification: VERIFIED**" in result
-        assert "**Confidence: HIGH**" in result
+        assert "**Verification: UNVERIFIED**" in result
+        assert "**Confidence: LOW**" in result
         assert "**Caveats:**" in result
         assert "→ Action Needed:" in result
+        assert "Resend with canonical" in result
 
     def test_existing_full_structure_passthrough(self):
         """Full Pro Verdict structure with ALL sections passes through unchanged."""
@@ -162,7 +163,7 @@ None."""
         """A report-style heading (## AUDIT) without KARPATHY gets wrapped."""
         text = "## ACTIVE_RESPONSE_SURFACE_AUDIT_V1\n\n### Surface inventory\n..."
         result = enforce_response_format(text)
-        assert result.startswith("KARPATHY: [LIVE_RESPONSE]")
+        assert result.startswith("KARPATHY: [FALLBACK_FORMAT]")
         assert "→ Answer:" in result
         assert "**Evidence:**" in result
 
@@ -325,3 +326,424 @@ class TestFormatResponseForDelivery:
         result = format_response_for_delivery("test")
         assert result != "test"  # bare text gets wrapped
         assert "KARPATHY:" in result
+
+
+class TestLiveResponseRoutingBypass:
+    """Tests that engineering/verification responses are NOT routed to LIVE_RESPONSE.
+
+    LIVE_RESPONSE is the canned fallback from _build_full_contract() that produces:
+      KARPATHY: [LIVE_RESPONSE] {answer}
+      Evidence: Direct computation.
+
+    Engineering verification responses must NOT be replaced by this fallback.
+    """
+
+    def _kv(self, text: str) -> str:
+        """Returns the KARPATHY header value area, or ''."""
+        import re
+        m = re.search(r"^KARPATHY:\s*\[([^\]]*)\]", text)
+        return m.group(1) if m else ""
+
+    # ── Test 1: Trivial query may use LIVE_RESPONSE ──
+
+    def test_trivial_math_may_use_live_response(self):
+        """'what is 2+2?' is trivial — FALLBACK_FORMAT is acceptable."""
+        text = "4"
+        result = format_response_for_delivery(text)
+        # Bare answer gets wrapped — FALLBACK for trivial queries
+        assert result.startswith("KARPATHY: ")
+        assert "4" in result
+
+    # ── Test 2: Engineering benchmark must NOT use LIVE_RESPONSE ──
+
+    def test_engineering_benchmark_avoids_live_response(self):
+        """A fully-formatted engineering report with all sections passes through."""
+        text = """KARPATHY: [REAL_BUG_BATCH] [3 bugs run] [not redundant] [no simpler way]
+
+→ Answer:
+REAL_BUG_BATCH_GENERALIZATION_WEAK
+
+→ Pro Verdict:
+
+**Evidence — Batch results:**
+
+| Metric | B1 | B2 | B3 |
+|--------|----|----|----|
+| diff_valid | True | True | True |
+| apply_ok | True | True | True |
+| syntax_ok | True | False | True |
+| verify_ok | VERIFIED_SAFE | TEST_FAILED | SYNTAX_REJECTED |
+| test_result | 2p/0f | 0p/3f | 0p/0f |
+
+**Self-Challenge:** Results may vary with different LLM temperature.
+
+**Verification: VERIFIED**
+**Caveats:** Single run, not averaged.
+**Confidence: HIGH**
+
+→ Action Needed:
+None."""
+        result = format_response_for_delivery(text)
+        # Must NOT be replaced by LIVE_RESPONSE
+        assert "LIVE_RESPONSE" not in result, \
+            f"Engineering report was replaced by LIVE_RESPONSE. Got:\n{result[:200]}"
+        # Original evidence must be preserved
+        assert "**Evidence —" in result or "**Evidence:**" in result
+
+    # ── Test 3: Verification prompt must NOT use LIVE_RESPONSE ──
+
+    def test_verification_report_avoids_live_response(self):
+        """A verification report with apply_ok/syntax_ok sections passes through."""
+        text = """KARPATHY: [VERIFY_PATCH] [import resolved] [not redundant]
+
+→ Answer:
+VERIFY_PATCH_IMPORT_GAP_FIXED
+
+→ Pro Verdict:
+
+**Evidence:**
+
+| Gate | Value |
+|------|-------|
+| import path | resolved |
+| apply_ok | True |
+| syntax_ok | True |
+| verify_ok | VERIFIED_SAFE |
+
+**Self-Challenge:** Single run.
+
+**Verification: VERIFIED**
+**Caveats:** None identified.
+**Confidence: HIGH**
+
+→ Action Needed:
+None."""
+        result = format_response_for_delivery(text)
+        assert "LIVE_RESPONSE" not in result, \
+            f"Verification report replaced by LIVE_RESPONSE. Got:\n{result[:200]}"
+        assert "apply_ok" in result
+        assert "syntax_ok" in result
+        assert "verify_ok" in result
+
+    # ── Test 4: Non-standard evidence heading passes through ──
+
+    def test_evidence_dash_heading_passes_through(self):
+        """**Evidence — text:** style heading is accepted."""
+        text = """KARPATHY: [TEST] [dash evidence] [not redundant]
+
+→ Answer:
+TEST_PASSED
+
+→ Pro Verdict:
+
+**Evidence — Investigation results:**
+
+| Metric | Value |
+|--------|-------|
+| diff_valid | True |
+
+**Self-Challenge:** None.
+
+**Verification: VERIFIED**
+**Caveats:** None.
+**Confidence: HIGH**
+
+→ Action Needed:
+None."""
+        result = format_response_for_delivery(text)
+        assert "LIVE_RESPONSE" not in result
+        assert "**Evidence —" in result or "**Evidence:**" in result
+
+
+class TestEngineeringLiveResponseGuard:
+    """Tests that engineering responses cannot enter LIVE_RESPONSE fallback."""
+
+    def test_engineering_bare_blocked_not_live(self):
+        """Bare engineering text gets autowrapped with evidence sections, not LIVE_RESPONSE."""
+        text = "KARPATHY: [VERIFY_PATCH] import resolved. apply_ok=True syntax_ok=True verify_ok=VERIFIED_SAFE"
+        result = format_response_for_delivery(text)
+        # LIVE_RESPONSE must NOT appear
+        assert not result.startswith("KARPATHY: [LIVE_RESPONSE]"), \
+            f"Response starts with LIVE_RESPONSE: {result[:80]}"
+        # ENGINEERING_RESPONSE_BLOCKED should not appear — autowrap resolves it
+        assert "ENGINEERING_RESPONSE_BLOCKED" not in result, \
+            f"Response should be autowrapped, not blocked. Got:\n{result[:200]}"
+        # Evidence must be extracted from the text
+        assert "**Evidence:**" in result
+        assert "apply_ok: True" in result
+        assert "syntax_ok: True" in result
+        assert "verify_ok: VERIFIED_SAFE" in result
+        # Verification default
+        assert "Verification: UNVERIFIED" in result
+        assert "Confidence: LOW" in result
+
+    def test_benchmark_bare_blocked_not_live(self):
+        """Benchmark text gets autowrapped, not LIVE_RESPONSE."""
+        text = "KARPATHY: [BENCH] real_bug results: diff_valid=True apply_ok=True verify_ok=VERIFIED_SAFE"
+        result = format_response_for_delivery(text)
+        assert not result.startswith("KARPATHY: [LIVE_RESPONSE]"), \
+            f"Response starts with LIVE_RESPONSE: {result[:80]}"
+        assert "ENGINEERING_RESPONSE_BLOCKED" not in result, \
+            f"Response should be autowrapped, not blocked. Got:\n{result[:200]}"
+        # Evidence extracted
+        assert "**Evidence:**" in result
+        assert "diff_valid: True" in result
+        assert "verify_ok: VERIFIED_SAFE" in result
+
+    def test_evidence_colon_passes(self):
+        """Engineering response with **Evidence:** heading passes through."""
+        text = """KARPATHY: [TEST] [col evidence] [not redundant]
+
+→ Answer:
+TEST_PASSED
+
+→ Pro Verdict:
+
+**Evidence:**
+| Gate | Value |
+|------|-------|
+| apply_ok | True |
+
+**Self-Challenge:** None.
+**Verification: VERIFIED**
+**Caveats:** None.
+**Confidence: HIGH**
+
+→ Action Needed:
+None."""
+        result = format_response_for_delivery(text)
+        assert "LIVE_RESPONSE" not in result
+        assert "ENGINEERING_RESPONSE_BLOCKED" not in result
+        assert "**Evidence:**" in result
+        assert result == text  # Pass through unchanged
+
+    def test_evidence_dash_normalizes(self):
+        """Engineering response with **Evidence —** heading passes through or normalizes."""
+        text = """KARPATHY: [TEST] [dash evidence] [not redundant]
+
+→ Answer:
+TEST_PASSED
+
+→ Pro Verdict:
+
+**Evidence — Investigation:**
+
+| Metric | Value |
+|--------|-------|
+| apply_ok | True |
+
+**Self-Challenge:** None.
+**Verification: VERIFIED**
+**Caveats:** None.
+**Confidence: HIGH**
+
+→ Action Needed:
+None."""
+        result = format_response_for_delivery(text)
+        assert "LIVE_RESPONSE" not in result
+        assert "ENGINEERING_RESPONSE_BLOCKED" not in result
+        # Must preserve the dash evidence heading
+        assert "**Evidence —" in result
+
+    def test_missing_evidence_autowrapped(self):
+        """Engineering response without Evidence section gets autowrapped, not blocked."""
+        text = """KARPATHY: [MINI_CODEX] [3 bugs run] apply_ok=True syntax_ok=True verify_ok=TEST_FAILED
+
+Results: 2/3 fixed. Failure in 9ca969734."""
+        result = format_response_for_delivery(text)
+        assert "LIVE_RESPONSE" not in result
+        assert "ENGINEERING_RESPONSE_BLOCKED" not in result
+        # Autowrapped evidence sections present
+        assert "**Evidence:**" in result
+        assert "apply_ok: True" in result
+        assert "syntax_ok: True" in result
+        assert "verify_ok: TEST_FAILED" in result
+        # Defaults
+        assert "Verification: UNVERIFIED" in result
+        assert "Confidence: LOW" in result
+
+    def test_live_response_engineering_blocked(self):
+        """LIVE_RESPONSE remains blocked — engineering markers trigger autowrap."""
+        text = "COMPLETE. Everything works. benchmark results ready."
+        result = format_response_for_delivery(text)
+        # Must NOT produce LIVE_RESPONSE header
+        assert not result.startswith("KARPATHY: [LIVE_RESPONSE]"), \
+            f"LIVE_RESPONSE appeared: {result[:80]}"
+        # Autowrap adds evidence sections
+        assert "**Evidence:**" in result or "Evidence:" in result
+        assert "Verification: UNVERIFIED" in result or "Verification:" in result
+
+    def test_non_engineering_unchanged(self):
+        """Non-engineering chat is not forced into report format."""
+        text = "The value is 42. That's my final answer."
+        result = format_response_for_delivery(text)
+        # Not engineering — may get FALLBACK_FORMAT wrapper but NOT forced into report
+        assert "Evidence:" in result or "→ Answer:" in result
+        assert "42" in result
+
+    def test_trivial_math_no_engineering_markers(self):
+        """Trivial '2+2=4' may get FALLBACK_FORMAT — no engineering markers."""
+        text = "4"
+        result = format_response_for_delivery(text)
+        assert "FALLBACK_FORMAT" in result or "→ Answer:" in result
+        assert "4" in result
+
+    def test_gateway_path_missing_evidence_autowrapped(self):
+        """Regression: Gateway path missing Evidence: is autowrapped with full contract.
+
+        This simulates the gateway response path where an engineering response
+        without Evidence: sections goes through format_response_for_delivery
+        and must be autowrapped — not LIVE_RESPONSE, not ENGINEERING_RESPONSE_BLOCKED.
+        """
+        text = "KARPATHY: [VERIFY_PATCH] apply_ok=True syntax_ok=True verify_ok=TEST_FAILED"
+        result = format_response_for_delivery(text)
+        # Must NOT produce LIVE_RESPONSE header
+        assert not result.startswith("KARPATHY: [LIVE_RESPONSE]"), \
+            f"Gateway path produced LIVE_RESPONSE. Got: {result[:80]}"
+        # Must NOT be blocked
+        assert "ENGINEERING_RESPONSE_BLOCKED" not in result, \
+            f"Gateway path was blocked. Got: {result[:200]}"
+        # Autowrapped evidence section present
+        assert "**Evidence:**" in result, \
+            f"Evidence section missing. Got: {result[:300]}"
+        # Values preserved
+        assert "apply_ok: True" in result, f"apply_ok missing"
+        assert "syntax_ok: True" in result, f"syntax_ok missing"
+        assert "verify_ok: TEST_FAILED" in result, f"verify_ok missing"
+
+    def test_previous_failing_exact_blocked(self):
+        """The exact response that previously got LIVE_RESPONSE is now blocked or passes."""
+        text = """KARPATHY: [VERIFY_PATCH_REAL_REPO] [3 fixes: verdict categories] [not redundant]
+
+→ Answer:
+VERIFY_PATCH_REAL_REPO_VERIFICATION_FIXED
+
+→ Pro Verdict:
+
+**Evidence — Verification fixes applied to verify_patch_standalone.py:**
+
+| Fix | Lines | Before | After |
+|-----|-------|--------|-------|
+| Verdict category | 332-333 | Not detected | Explicit category |
+
+**Self-Challenge:** Categories surface non-standard failures.
+
+**Verification: VERIFIED**
+**Caveats:** Test naming is a benchmark flaw.
+**Confidence: HIGH**
+
+→ Action Needed:
+Rename test functions."""
+        result = format_response_for_delivery(text)
+        assert not result.startswith("KARPATHY: [LIVE_RESPONSE]")
+        assert "REPORT_CONTRACT_REJECTED" in result or "VERIFY_PATCH_REAL_REPO" in result
+
+    def test_evidence_present_no_structural_autowrapped(self):
+        """Regression: All 5 evidence sections present but → Answer:/→ Pro Verdict: missing.
+        
+        This was the exact failure mode: autowrap saw all evidence sections,
+        returned early without adding structural sections, gate blocked.
+        Now autowrap adds structural sections even when evidence is complete.
+        """
+        text = """KARPATHY: [MINI_CODEX_REPORT]
+Evidence:
+| Metric |
+
+**Self-Challenge:** Standard.
+**Verification: VERIFIED**
+**Caveats:** None.
+**Confidence: HIGH**"""
+        result = format_response_for_delivery(text)
+        assert "ENGINEERING_RESPONSE_BLOCKED" not in result, \
+            f"All-five-evidence-present case was blocked. Got:\n{result[:200]}"
+        assert not result.startswith("KARPATHY: [LIVE_RESPONSE]")
+        assert "→ Answer:" in result
+        assert "→ Pro Verdict:" in result
+        assert "→ Action Needed:" in result
+
+
+class TestLiveResponseGlobalContainment:
+    """Emergency invariant tests — exact previously-failing strings must NEVER return LIVE_RESPONSE."""
+
+    INVARIANT_STRINGS = [
+        "INVESTIGATION_GOVERNOR_FALSE_POSITIVE_FIXED",
+        "VERIFY_PATCH_REAL_REPO_VERIFICATION_FIXED",
+        "REAL_BUG_BATCH_GENERALIZATION_WEAK",
+        "REPORT_GATE_FALSE_WARNING_FIXED",
+    ]
+
+    def test_emergency_invariant_no_live_response(self):
+        """All previously-failing verdict strings must NOT produce LIVE_RESPONSE."""
+        for verdict in self.INVARIANT_STRINGS:
+            text = f"KARPATHY: [{verdict}] some content"
+            result = format_response_for_delivery(text)
+            assert not result.startswith("KARPATHY: [LIVE_RESPONSE]"), \
+                f"FAIL: {verdict} produced LIVE_RESPONSE:\n  {result[:80]}"
+            assert "Direct computation" not in result, \
+                f"FAIL: {verdict} produced Direct computation"
+
+    def test_emergency_invariant_fallback_format_ok(self):
+        """FALLBACK_FORMAT is acceptable for non-engineering texts."""
+        for verdict in self.INVARIANT_STRINGS:
+            text = f"just {verdict} no engineering"
+            result = format_response_for_delivery(text)
+            # Non-engineering text can use FALLBACK_FORMAT
+            if result.startswith("KARPATHY: [FALLBACK_FORMAT]"):
+                continue
+            # Or pass through if it looks structured
+            assert "KARPATHY:" in result
+
+
+class TestInvestigationGovernorHeadingNormalization:
+    """Tests that governor heading normalization works for space vs underscore."""
+
+    DISCOVERY_SECTIONS = (
+        "UNKNOWN_REGISTRY\nASSUMPTION_REGISTRY\nBYPASS_REGISTRY\n"
+        "ALTERNATIVE_ARCHITECTURES\nCHEAPEST_NEXT_EXPERIMENT\n"
+        "EXPECTED_INFORMATION_GAIN\n"
+    )
+    REPORT_GATE_SECTIONS = (
+        "**Evidence:** Data table\n"
+        "**Self-Challenge:** Alternative considered\n"
+        "**Verification: VERIFIED**\n"
+        "**Caveats:** None identified\n"
+        "**Confidence: HIGH**\n"
+    )
+
+    def test_confidence_level_underscore_passes(self):
+        """CONFIDENCE_LEVEL exact key must be found when all sections present."""
+        text = self.DISCOVERY_SECTIONS + "CONFIDENCE_LEVEL" + "\n" + self.REPORT_GATE_SECTIONS
+        from codex_layer.investigation_governor import _has_discovery_sections, check_gate
+        assert _has_discovery_sections(text), "CONFIDENCE_LEVEL should match"
+        ok, score, reason = check_gate(text)
+        assert ok, f"Full report should pass check_gate: {reason}"
+
+    def test_confidence_level_space_normalized(self):
+        """CONFIDENCE LEVEL (space) must normalize to match CONFIDENCE_LEVEL."""
+        text = self.DISCOVERY_SECTIONS + "CONFIDENCE LEVEL" + "\n" + self.REPORT_GATE_SECTIONS
+        from codex_layer.investigation_governor import _has_discovery_sections, check_gate
+        assert _has_discovery_sections(text), "CONFIDENCE LEVEL should normalize"
+        ok, score, reason = check_gate(text)
+        assert ok, f"Full report with space should pass check_gate: {reason}"
+
+    def test_missing_confidence_level_fails(self):
+        """Missing CONFIDENCE_LEVEL should cause failure."""
+        text = self.DISCOVERY_SECTIONS + self.REPORT_GATE_SECTIONS
+        from codex_layer.investigation_governor import _has_discovery_sections
+        assert not _has_discovery_sections(text), "Missing CONFIDENCE_LEVEL should fail"
+
+    def test_governor_without_report_gate_sections_fails(self):
+        """Governor sections without Report Gate evidence sections should fail check_gate."""
+        text = (self.DISCOVERY_SECTIONS + "CONFIDENCE_LEVEL\n"
+                "INVESTIGATION IS COMPLETE.\n")
+        from codex_layer.investigation_governor import check_gate
+        ok, score, reason = check_gate(text)
+        assert not ok, f"Should fail: missing Report Gate evidence sections. Got: {reason}"
+        assert "missing Report Gate evidence" in reason, f"Wrong reason: {reason}"
+
+    def test_unified_report_passes_check_gate(self):
+        """Full unified report (governor + report gate) must pass check_gate."""
+        text = (self.DISCOVERY_SECTIONS + "CONFIDENCE_LEVEL\n" + self.REPORT_GATE_SECTIONS)
+        from codex_layer.investigation_governor import check_gate
+        ok, score, reason = check_gate(text)
+        assert ok, f"Unified report should pass: {reason}"

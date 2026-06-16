@@ -191,6 +191,95 @@ class TestMaterializeEdit:
         )
         assert r.returncode == 0, f"git apply --check failed: {r.stderr}"
 
+    def test_replace_no_indent_normalized_to_anchor(self, git_repo_with_file):
+        """REPLACE with no leading indent normalizes to anchor indentation."""
+        path = git_repo_with_file
+        tmpdir = os.path.dirname(path)
+        intent = EditIntent(
+            file=path,
+            operation=REPLACE,
+            anchor='assert b != 0, "Division by zero"',
+            new_code='if b == 0:\n    raise ValueError("Division by zero")',
+        )
+        diff = materialize_edit(path, intent, repo_path=tmpdir)
+        assert diff, "Should produce a diff"
+        # Verify git apply works — indentation was normalized
+        r = subprocess.run(
+            ["git", "apply", "--check"],
+            input=diff, capture_output=True, text=True,
+            cwd=tmpdir,
+        )
+        assert r.returncode == 0, f"git apply --check failed: {r.stderr}"
+        # Verify the normalized content has correct indentation
+        assert "    if b == 0:" in diff, "First line should get anchor indent (4 spaces)"
+        assert "        raise ValueError" in diff, "Nested line should preserve relative indent"
+
+    def test_replace_wrong_base_indent_normalized(self, git_repo_with_file):
+        """REPLACE with 2-space base indent normalizes to anchor's 4-space indent."""
+        path = git_repo_with_file
+        tmpdir = os.path.dirname(path)
+        intent = EditIntent(
+            file=path,
+            operation=REPLACE,
+            anchor='assert b != 0, "Division by zero"',
+            new_code='  if b == 0:\n    raise ValueError("Division by zero")',
+        )
+        diff = materialize_edit(path, intent, repo_path=tmpdir)
+        assert diff, "Should produce a diff"
+        r = subprocess.run(
+            ["git", "apply", "--check"],
+            input=diff, capture_output=True, text=True,
+            cwd=tmpdir,
+        )
+        assert r.returncode == 0, f"git apply --check failed: {r.stderr}"
+        assert "    if b == 0:" in diff, "2-space base → normalized to anchor's 4 spaces"
+        # Nested line was at indent 4 in replacement (2 above 2-space base).
+        # After normalization: anchor 4 + 2 relative = 6 spaces.
+        assert "      raise ValueError" in diff, f"Nested line at 6 spaces. Got diff:\n{diff}"
+
+    def test_replace_nested_block_preserves_relative_indent(self, git_repo_with_file):
+        """REPLACE with deeply nested block preserves relative indentation."""
+        path = git_repo_with_file
+        tmpdir = os.path.dirname(path)
+        intent = EditIntent(
+            file=path,
+            operation=REPLACE,
+            anchor='assert b != 0, "Division by zero"',
+            new_code='''\
+if b == 0:
+    raise ValueError("Division by zero")
+for i in range(10):
+    if i == 0:
+        print("zero")
+    else:
+        print(i)
+''',
+        )
+        diff = materialize_edit(path, intent, repo_path=tmpdir)
+        assert diff, "Should produce a diff"
+        r = subprocess.run(
+            ["git", "apply", "--check"],
+            input=diff, capture_output=True, text=True,
+            cwd=tmpdir,
+        )
+        assert r.returncode == 0, f"git apply --check failed: {r.stderr}"
+        # Verify relative indentation preserved
+        # Base: 0 → normalized to anchor 4
+        # Line 1 indent 0 → 4
+        # Line 2 indent 4 → 8  (+4 relative to base)
+        # Line 3 indent 0 → 4
+        # Line 4 indent 4 → 8
+        # Line 5 indent 8 → 12
+        # Line 6 indent 4 → 8
+        # Line 7 indent 8 → 12
+        assert "    if b == 0:" in diff
+        assert "        raise ValueError" in diff
+        assert "    for i in range(10):" in diff
+        assert "        if i == 0:" in diff
+        assert "            print(\"zero\")" in diff
+        assert "        else:" in diff
+        assert "            print(i)" in diff
+
     def test_materialized_diff_applies_and_verifies(self, git_repo_with_file):
         """End-to-end: materialize → git apply → verify in file."""
         path = git_repo_with_file

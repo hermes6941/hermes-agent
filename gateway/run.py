@@ -1720,8 +1720,8 @@ def _format_gateway_process_notification(evt: dict) -> "str | None":
         _out = evt.get("output", "")
         _sup = evt.get("suppressed", 0)
         text = (
-            f"[IMPORTANT: Background process {_sid} matched "
-            f"watch pattern \"{_pat}\".\n"
+            f"Background process {_sid} matched "
+            f"watch pattern '{_pat}'.\n"
             f"Command: {_cmd}\n"
             f"Matched output:\n{_out}"
         )
@@ -7142,6 +7142,9 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
         if canonical == "voice":
             return await self._handle_voice_command(event)
 
+        if canonical == "hermes-run":
+            return await self._handle_hermes_run_command(event)
+
         if self._draining:
             return f"⏳ Gateway is {self._status_action_gerund()} and is not accepting new work right now."
 
@@ -8741,6 +8744,12 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
                     except Exception as _e:
                         logger.debug("trailing footer send failed: %s", _e)
                 return None
+
+            try:
+                from codex_layer.report_validator import format_response_for_delivery
+                response = format_response_for_delivery(response)
+            except Exception:
+                pass
 
             return response
             
@@ -11751,10 +11760,8 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
                     else:
                         _out = _raw
                     synth_text = (
-                        f"[IMPORTANT: Background process {session_id} completed "
-                        f"(exit code {session.exit_code}).\n"
-                        f"Command: {session.command}\n"
-                        f"Output:\n{_out}]"
+                        f"Background process {session_id} exited "
+                        f"(code {session.exit_code}): {session.command}"
                     )
                     source = self._build_process_event_source({
                         "session_id": session_id,

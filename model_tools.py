@@ -1014,6 +1014,24 @@ def handle_function_call(
         except Exception as _mw_err:
             logger.debug("tool_request middleware error: %s", _mw_err)
 
+    # ── Investigation Governor V1: pre-execution check ──────────────
+    try:
+        from agent.investigation_governor import check_tool_allowed
+        _gov_allowed, _gov_msg = check_tool_allowed(function_name, **function_args)
+        if not _gov_allowed:
+            _emit_post_tool_call_hook(
+                function_name=function_name, function_args=function_args,
+                result=json.dumps({"error": _gov_msg}, ensure_ascii=False),
+                task_id=task_id, session_id=session_id,
+                tool_call_id=tool_call_id, turn_id=turn_id,
+                api_request_id=api_request_id, status="blocked",
+                error_type="investigation_governor", error_message=_gov_msg,
+                middleware_trace=list(_tool_middleware_trace),
+            )
+            return json.dumps({"error": _gov_msg}, ensure_ascii=False)
+    except Exception:
+        pass  # Fail safe — never block on governor errors
+
     try:
         if function_name in _AGENT_LOOP_TOOLS:
             return json.dumps({"error": f"{function_name} must be handled by the agent loop"})
@@ -1086,6 +1104,97 @@ def handle_function_call(
             except Exception:
                 pass  # file_tools may not be loaded yet
 
+        # ── CodeGraph-first discovery gate ──
+        # Block broad repo discovery if CodeGraph was not attempted first.
+        # Allows fallback when index stale or bypass reason provided.
+        if function_name in _READ_SEARCH_TOOLS:
+            try:
+                from codex_layer.discovery_governor import (
+                    get_discovery_state,
+                    mark_codegraph_attempted,
+                    check_freshness,
+                    log_event,
+                    CODEGRAPH_INDEX_STALE,
+                    CODEGRAPH_USED_AS_HINT,
+                    BROAD_SEARCH_BLOCKED,
+                    BYPASS_REASON_REQUIRED,
+                )
+                _dg_state = get_discovery_state()
+                if not _dg_state.get("codegraph_attempted"):
+                    # Check if this looks like an engineering discovery task
+                    _path_arg = str(function_args.get("path", function_args.get("pattern", "")))
+                    _is_broad_discovery = (
+                        not _path_arg
+                        or _path_arg == "."
+                        or "/" not in _path_arg
+                        or _path_arg.endswith(".py")
+                        or function_name == "search_files"
+                    )
+                    if _is_broad_discovery and _dg_state.get("bypass_reason"):
+                        log_event(BYPASS_REASON_REQUIRED, _dg_state["bypass_reason"])
+                    elif _is_broad_discovery and not _dg_state.get("bypass_reason"):
+                        fresh, _ = check_freshness(".")
+                        _dg_state["codegraph_fresh"] = fresh
+                        if fresh:
+                            log_event(
+                                BROAD_SEARCH_BLOCKED,
+                                f"{function_name} on '{_path_arg}' without CodeGraph first",
+                            )
+                            _dg_state["discovery_events"].append(BROAD_SEARCH_BLOCKED)
+                            return json.dumps({
+                                "error": (
+                                    f"BROAD_SEARCH_BLOCKED: Use codegraph_context or "
+                                    f"codegraph_search before broad {function_name}. "
+                                    f"If CodeGraph cannot find the target or the index "
+                                    f"is stale, set a BYPASS_REASON.",
+                                ),
+                                "discovery_state": {
+                                    "codegraph_attempted": False,
+                                    "bypass_required": True,
+                                },
+                            }, ensure_ascii=False)
+            except ImportError:
+                pass  # discovery_governor not available — skip gate
+
+        # ── Runtime Contract gate ──
+        # Enforce founder authorization, dangerous command blocking, and
+        # write-scope discipline before tool execution.
+        if function_name in {"terminal", "write_file", "patch", "read_file", "search_files"}:
+            try:
+                from codex_layer.runtime_contract import (
+                    check_tool_contract,
+                    RUNTIME_CONTRACT_BLOCKED,
+                    DESTRUCTIVE_COMMAND_BLOCKED,
+                    WRITE_SCOPE_BLOCKED,
+                    PROTECTED_ASSET_BLOCKED,
+                )
+                _allowed, _reason, _detail = check_tool_contract(
+                    function_name,
+                    function_args,
+                    task_description=user_task or "",
+                )
+                if not _allowed:
+                    _contract_detail = {
+                        "error": f"{RUNTIME_CONTRACT_BLOCKED}: {_reason}",
+                        "violated_policy": _reason,
+                        "attempted_action": function_name,
+                        "required_authorization": "",
+                        "contract_detail": _detail,
+                    }
+                    if _reason in (DESTRUCTIVE_COMMAND_BLOCKED, PROTECTED_ASSET_BLOCKED):
+                        _contract_detail["safer_alternative"] = (
+                            "Use inspect-only commands or scope the protected asset "
+                            "via authorize_asset() / authorize_command() for the "
+                            "current task only."
+                        )
+                        _contract_detail["required_authorization"] = (
+                            "Founder must explicitly name the protected asset or "
+                            "dangerous command in the current task description."
+                        )
+                    return json.dumps(_contract_detail, ensure_ascii=False)
+            except ImportError:
+                pass  # runtime_contract not available — skip gate
+
         # Measure tool dispatch latency so post_tool_call and
         # transform_tool_result hooks can observe per-tool duration.
         # Inspired by Claude Code 2.1.119, which added ``duration_ms`` to
@@ -1144,6 +1253,18 @@ def handle_function_call(
                 except Exception:
                     pass
         duration_ms = int((time.monotonic() - _dispatch_start) * 1000)
+
+        # ── Investigation Governor V1: post-execution tracking ───────
+        if function_name in {"read_file", "search_files"} and result:
+            try:
+                from agent.investigation_governor import record_discovery
+                record_discovery(
+                    function_name,
+                    output=str(result)[:5000],
+                    file_path=function_args.get("path", ""),
+                )
+            except Exception:
+                pass
 
         _emit_post_tool_call_hook(
             function_name=function_name,

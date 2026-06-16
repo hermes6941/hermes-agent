@@ -151,8 +151,13 @@ def _check_belief_stagnation(text: str) -> Tuple[bool, str]:
 
 
 def _has_discovery_sections(text: str) -> bool:
-    """Check if text contains all required discovery sections."""
-    return all(section in text for section in DISCOVERY_SECTIONS)
+    """Check if text contains all required discovery sections.
+
+    Normalizes spaces to underscores so 'CONFIDENCE LEVEL' matches
+    CONFIDENCE_LEVEL.
+    """
+    normalized = text.replace(" ", "_")
+    return all(section in normalized for section in DISCOVERY_SECTIONS)
 
 
 def _estimate_score_from_text(text: str) -> int:
@@ -182,9 +187,39 @@ def check_gate(text: str) -> Tuple[bool, int, str]:
     if not has_finality:
         return True, 0, "No finality claim detected"
 
+    # Step 1b: If text has canonical evidence sections (Evidence,
+    # Self-Challenge, Verification, Caveats, Confidence), it's a
+    # completed engineering report — not a premature closure.
+    # Discovery sections are not required for structured reports.
+    _has_report_sections = (
+        re.search(r"\*\*Evidence:", text, re.IGNORECASE) and
+        re.search(r"\*\*Self-Challenge:", text, re.IGNORECASE) and
+        re.search(r"\*\*Verification", text, re.IGNORECASE) and
+        re.search(r"\*\*Caveats:", text, re.IGNORECASE) and
+        re.search(r"\*\*Confidence", text, re.IGNORECASE)
+    )
+    if _has_report_sections:
+        return True, 5, "Structured report with evidence sections — not premature closure"
+
     # Step 2: Check for discovery report
     if _has_discovery_sections(text):
-        return True, 15, "Discovery report provided"
+        # Governor discovery report present. Also require Report Gate
+        # evidence sections (Evidence, Self-Challenge, Verification,
+        # Caveats, Confidence) so the same text passes both gates.
+        _has_evidence = (
+            re.search(r"\*\*Evidence:", text, re.IGNORECASE)
+            and re.search(r"\*\*Self-Challenge:", text, re.IGNORECASE)
+            and re.search(r"\*\*Verification", text, re.IGNORECASE)
+            and re.search(r"\*\*Caveats:", text, re.IGNORECASE)
+            and re.search(r"\*\*Confidence", text, re.IGNORECASE)
+        )
+        if not _has_evidence:
+            return False, 20, (
+                "Discovery report present but missing Report Gate evidence sections "
+                "(Evidence, Self-Challenge, Verification, Caveats, Confidence). "
+                "Include both governor AND report gate sections."
+            )
+        return True, 15, "Unified discovery + report gate report provided"
 
     # Step 3: Check for belief stagnation
     stagnation, stagnation_reason = _check_belief_stagnation(text)

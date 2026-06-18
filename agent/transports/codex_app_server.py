@@ -355,9 +355,169 @@ class CodexAppServerClient:
             pass
 
 
+# ---------- lifecycle contract ----------
+
+
+@dataclass
+class CodexResponseLifecycle:
+    """Result of classifying a Codex app-server turn notification timeline.
+
+    Three-state lifecycle contract:
+
+    1. TRANSPORT_READY
+       - initialize + thread/start + turn/start all passed.
+
+    2. RESPONSE_COMPLETE
+       - saw ``turn/started``.
+       - saw at least one assistant/model response signal
+         (``item/agentMessage/delta`` or equivalent content event).
+       - saw ``item/completed`` *after* the model response item.
+       - no ``turn/error`` or ``turn/failed``.
+       - caller decides "quiet period" (not tracked here).
+
+    3. TURN_TERMINALIZED
+       - saw ``turn/completed``, ``turn/failed``, or ``turn/error``.
+    """
+
+    transport_ready: bool = False
+    response_started: bool = False
+    response_completed: bool = False
+    turn_terminalized: bool = False
+    terminal_event: Optional[str] = None
+    error_event: Optional[str] = None
+    classification: str = "UNKNOWN"
+    evidence: list[str] = field(default_factory=list)
+
+
+# Model-response content-event method patterns.
+_RESPONSE_CONTENT_METHODS = frozenset({
+    "item/agentMessage/delta",
+})
+
+
+def classify_response_lifecycle(
+    notifications: list[dict],
+    *,
+    transport_ready: bool = False,
+) -> CodexResponseLifecycle:
+    """Classify a turn's notification timeline.
+
+    Parameters
+    ----------
+    notifications:
+        Notifications observed during a turn, in order.  Expected to start
+        with ``turn/started`` (or at least contain it).  The list is scanned
+        once, left to right.
+    transport_ready:
+        ``True`` if the caller has confirmed ``initialize`` + ``thread/start``
+        + ``turn/start`` all completed successfully.  This is a caller-side
+        assertion, not derived from notifications alone.
+
+    Returns
+    -------
+    CodexResponseLifecycle
+        Populated with all fields set based on the timeline.
+    """
+    life = CodexResponseLifecycle(transport_ready=transport_ready)
+
+    turn_started_seen = False
+    last_response_item_id: Optional[str] = None
+    last_item_completed_after_response = False
+    has_terminal = False
+    terminal_method: Optional[str] = None
+    error_method: Optional[str] = None
+    responded = False
+
+    for msg in notifications:
+        method = msg.get("method", "")
+        params = msg.get("params", {}) or {}
+
+        if method == "turn/started":
+            turn_started_seen = True
+            life.response_started = True
+            life.evidence.append("turn/started observed")
+
+        elif method == "turn/completed":
+            has_terminal = True
+            terminal_method = "turn/completed"
+            life.turn_terminalized = True
+            life.terminal_event = "turn/completed"
+            life.evidence.append("turn/completed observed")
+
+        elif method == "turn/failed":
+            has_terminal = True
+            terminal_method = "turn/failed"
+            life.turn_terminalized = True
+            life.terminal_event = "turn/failed"
+            life.evidence.append("turn/failed observed")
+
+        elif method == "turn/error":
+            has_terminal = True
+            terminal_method = "turn/error"
+            life.turn_terminalized = True
+            life.terminal_event = "turn/error"
+            error_method = "turn/error"
+            life.error_event = "turn/error"
+            life.evidence.append("turn/error observed")
+
+        elif method in _RESPONSE_CONTENT_METHODS:
+            responded = True
+            # Capture the item id this delta belongs to so we can link it
+            # to a subsequent item/completed.
+            item_id = params.get("itemId", "")
+            if item_id:
+                last_response_item_id = item_id
+            life.evidence.append(f"model response delta observed ({method})")
+
+        elif method == "item/completed":
+            item_id = params.get("item", {}).get("id", "")
+            # If no explicit item id, assume any item/completed after a
+            # delta belongs to the response item.
+            if responded and (not item_id or item_id == last_response_item_id):
+                last_item_completed_after_response = True
+                life.response_completed = True
+                life.evidence.append("response item/completed observed")
+
+    # ---------- classify ----------
+
+    if has_terminal:
+        if terminal_method == "turn/completed":
+            life.classification = "TURN_COMPLETED"
+        elif terminal_method == "turn/failed":
+            life.classification = "TURN_FAILED"
+        else:
+            life.classification = "TURN_ERROR"
+        return life
+
+    # No terminal event — check for response-complete pattern.
+    if turn_started_seen and responded and last_item_completed_after_response:
+        life.classification = "RESPONSE_COMPLETE_NO_TURN_TERMINAL"
+        life.evidence.append(
+            "response items completed but no turn/completed/failed/error"
+        )
+        return life
+
+    # Turn started but no model response content.
+    if turn_started_seen and not responded:
+        life.evidence.append("turn started but no model response content observed")
+        if transport_ready:
+            life.classification = "NO_MODEL_RESPONSE"
+        else:
+            life.classification = "TRANSPORT_READY_ONLY"
+        return life
+
+    # Transport only — no turn activity at all.
+    if transport_ready and not turn_started_seen:
+        life.classification = "TRANSPORT_READY_ONLY"
+        life.evidence.append("transport ready but no turn/started observed")
+        return life
+
+    life.evidence.append("unable to classify from available notifications")
+    return life
+
+
 def parse_codex_version(output: str) -> Optional[tuple[int, int, int]]:
     """Parse `codex --version` output. Returns (major, minor, patch) or None."""
-    # Output format: "codex-cli 0.130.0" possibly followed by metadata.
     import re
 
     match = re.search(r"(\d+)\.(\d+)\.(\d+)", output or "")

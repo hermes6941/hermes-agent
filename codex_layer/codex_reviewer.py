@@ -290,11 +290,27 @@ def _run_review_via_preshim(
     workdir: str,
     timeout: int,
 ) -> CodexReviewReport:
-    """Run a review through the CodexAppServerClient multi-thread pre-shim."""
-    from agent.transports.codex_app_server import CodexAppServerClient, CodexAppServerError
+    """Run a review through the CodexAppServerClient multi-thread pre-shim.
+
+    Uses the response lifecycle contract to determine success:
+    - ``RESPONSE_COMPLETE_NO_TURN_TERMINAL`` and ``TURN_COMPLETED`` are both
+      accepted as usable Codex planner response paths.
+    - ``TURN_COMPLETED`` (turn/completed with full terminalization) is the
+      classic success.
+    - ``RESPONSE_COMPLETE_NO_TURN_TERMINAL`` (model responded via delta +
+      response item completed, but no terminal event) is accepted as a valid
+      planner/reviewer response for Codex v0.130.0.
+    """
+    from agent.transports.codex_app_server import (
+        CodexAppServerClient,
+        CodexAppServerError,
+        classify_response_lifecycle,
+        CodexResponseLifecycle,
+    )
 
     report = CodexReviewReport(verdict=VERDICT_REJECT, exit_code=-1, backend="preshim")
     _model_output = ""
+    _all_notifications: list[dict] = []
 
     try:
         _review_home = str(Path(__file__).resolve().parent.parent / ".codex-review")
@@ -347,22 +363,30 @@ def _run_review_via_preshim(
 
         collected = [str(turn_result)]
         deadline = time.monotonic() + timeout
-        response_obtained = False
-        turn_completed = False
-        while time.monotonic() < deadline and not response_obtained and not turn_completed:
+        response_ready = False
+        while time.monotonic() < deadline and not response_ready:
             try:
                 notif = client.take_notification(timeout=2.0)
             except Exception:
                 break
             if notif is None:
+                # Check lifecycle even during no-notif periods; timeout
+                # loop below handles the deadline.
                 continue
             collected.append(json.dumps(notif, default=str))
+            _all_notifications.append(notif)
 
             method = notif.get("method", "")
             params = notif.get("params", {})
 
+            # Accumulate model output from delta events.
+            if method == "item/agentMessage/delta":
+                delta = params.get("delta", "")
+                if isinstance(delta, str):
+                    _model_output += delta
+
+            # Also capture output from turn/completed if it arrives.
             if method == "turn/completed":
-                turn_completed = True
                 msg = params.get("message", {}) or notif.get("message", {})
                 if isinstance(msg, dict):
                     content_blocks = msg.get("content", [])
@@ -375,34 +399,49 @@ def _run_review_via_preshim(
                             _model_output = "\n".join(texts)
                     elif isinstance(content_blocks, str):
                         _model_output = content_blocks
-                if not _model_output:
-                    turn_info = params.get("turn", {})
-                    for item in turn_info.get("items", []):
-                        if isinstance(item, dict) and item.get("type") in ("agentMessage", "assistantMessage"):
-                            for block in item.get("content", []):
-                                if isinstance(block, dict) and block.get("type") == "output_text":
-                                    _model_output += block.get("text", "")
 
-            if method == "item/agentMessage/delta":
-                delta = params.get("delta", "")
-                if isinstance(delta, str):
-                    _model_output += delta
-
-            if method == "item/completed":
-                item = params.get("item", {})
-                if isinstance(item, dict) and item.get("type") in ("agentMessage", "assistantMessage"):
-                    response_obtained = True
-                    for block in item.get("content", []):
-                        if isinstance(block, dict) and block.get("type") == "output_text":
-                            _model_output += block.get("text", "")
-
-            if _model_output.strip() and (response_obtained or turn_completed):
-                break
+            # Use lifecycle classifier to determine if we can stop.
+            if _all_notifications:
+                life = classify_response_lifecycle(
+                    _all_notifications,
+                    transport_ready=True,
+                )
+                if life.classification in (
+                    "RESPONSE_COMPLETE_NO_TURN_TERMINAL",
+                    "TURN_COMPLETED",
+                ):
+                    response_ready = True
 
         client.close()
 
-        report.raw_output = _model_output
-        report.exit_code = 0
+        # Final classification for report.
+        if _all_notifications:
+            life = classify_response_lifecycle(
+                _all_notifications,
+                transport_ready=True,
+            )
+            report.raw_output = _model_output
+            report.exit_code = 0
+
+            if life.classification == "TURN_COMPLETED":
+                report.verdict = VERDICT_ACCEPT
+                report.raw_output = (
+                    f"CODEX_PLANNER_RESPONSE_COMPLETE\n"
+                    f"CODEX_TURN_TERMINALIZATION_OBSERVED\n"
+                    f"{_model_output}"
+                )
+            elif life.classification == "RESPONSE_COMPLETE_NO_TURN_TERMINAL":
+                report.verdict = VERDICT_ACCEPT
+                report.raw_output = (
+                    f"CODEX_PLANNER_RESPONSE_COMPLETE\n"
+                    f"CODEX_TURN_TERMINALIZATION_MISSING\n"
+                    f"{_model_output}"
+                )
+            else:
+                report.verdict = VERDICT_FAILED
+                report.raw_output = f"CODEX_PLANNER_RESPONSE_INCOMPLETE:{life.classification}:{_model_output}"
+        else:
+            report.raw_output = _model_output
 
     except ImportError as exc:
         report.error = f"Pre-shim import failed: {exc}. Use DIRECT backend."

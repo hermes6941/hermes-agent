@@ -533,14 +533,30 @@ def validate_report(text: str) -> str:
     if not missing:
         # All required sections present — gate passes
         if governor_warning:
-            return governor_warning + text
-        return text
+            return _append_economy_section(governor_warning + text)
+        return _append_economy_section(text)
 
     # Generate downgrade warning
     warning = _generate_downgrade_warning(text, missing, strong_claims)
     if governor_warning:
-        return governor_warning + warning + text
-    return warning + text
+        return _append_economy_section(governor_warning + warning + text)
+    return _append_economy_section(warning + text)
+
+
+def _append_economy_section(text: str) -> str:
+    """Append Execution Economy section to engineering reports.
+    
+    If an economy ledger exists, appends budget/metrics section.
+    Otherwise returns text unchanged.
+    """
+    try:
+        from codex_layer.execution_economy_governor import format_economy_section
+        economy_text = format_economy_section()
+        if economy_text:
+            return text + "\n\n" + economy_text
+    except Exception:
+        pass
+    return text
 
 
 def _normalize_malformed_bold(text: str) -> str:

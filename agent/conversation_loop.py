@@ -458,6 +458,19 @@ def run_conversation(
             should_review_memory=_should_review_memory,
         )
 
+    # ── Task-boundary economy init ──
+    # Reset Codex gate state and init economy ledger for each new task.
+    try:
+        from codex_layer.codex_default_planner_gate import reset_codex_gate_state
+        reset_codex_gate_state()
+    except Exception:
+        pass
+    try:
+        from codex_layer.execution_economy_governor import init_ledger
+        init_ledger()
+    except Exception:
+        pass
+
     while (api_call_count < agent.max_iterations and agent.iteration_budget.remaining > 0) or agent._budget_grace_call:
         # Reset per-turn checkpoint dedup so each iteration can take one snapshot
         agent._checkpoint_mgr.new_turn()

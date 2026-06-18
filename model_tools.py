@@ -1032,6 +1032,69 @@ def handle_function_call(
     except Exception:
         pass  # Fail safe — never block on governor errors
 
+    # ── Execution Economy Governor check ──
+    # Check budget before high-risk write/patch. Block if budget exceeded.
+    if function_name in {"write_file", "patch", "execute_code"}:
+        try:
+            from codex_layer.execution_economy_governor import (
+                check_investigation_budget, check_thrash_detection,
+            )
+            _eco_ok, _eco_msg = check_investigation_budget()
+            if not _eco_ok:
+                return json.dumps({
+                    "error": f"ECONOMY_BUDGET_EXCEEDED: {_eco_msg}",
+                }, ensure_ascii=False)
+        except Exception:
+            pass  # Economy governor not available — skip gate
+
+    # ── Execute Code Governor ──
+    # Pre-execution guard for execute_code source write patterns.
+    # Checks Codex verdict + economy budget for high-risk source mutations.
+    if function_name == "execute_code":
+        try:
+            from codex_layer.execute_code_governor import guard_execute_code, record_mutation_snapshot
+            _code = str(function_args.get("code", ""))
+            _guard_result = guard_execute_code(_code, user_task or "")
+            if not _guard_result.get("allowed"):
+                return json.dumps({
+                    "error": f"EXECUTE_CODE_GOVERNOR_BLOCKED: {_guard_result.get('status')} — {_guard_result.get('reason')}",
+                }, ensure_ascii=False)
+            # Take pre-execution snapshot for mutation audit
+            record_mutation_snapshot()
+        except ImportError:
+            pass  # execute_code_governor not available — skip gate
+        except Exception:
+            pass  # Fail safe
+
+    # ── Codex Default Planner Gate ──
+    # P0-B: Block high-risk write_file/patch without valid Codex verdict.
+    # No DIRECT fallback. Stale verdict cannot cross task boundary.
+    if function_name in {"write_file", "patch"}:
+        try:
+            from codex_layer.codex_default_planner_gate import (
+                is_high_risk_file, run_default_planner_gate, get_cached_verdict,
+            )
+            _target = str(function_args.get("path", function_args.get("patch", "")))
+            if is_high_risk_file(_target):
+                _cached = get_cached_verdict(_target, function_name)
+                if not _cached:
+                    _gate_result = run_default_planner_gate(
+                        target_path=_target,
+                        function_name=function_name,
+                        task_description=user_task or "",
+                        timeout=300,
+                    )
+                    if not _gate_result.get("allowed"):
+                        _status = _gate_result.get("status", "CODEX_FAILED")
+                        _reason = _gate_result.get("reason", "No verdict")
+                        return json.dumps({
+                            "error": f"CODEX_DEFAULT_PLANNER_BLOCKED: {_status} — {_reason}",
+                        }, ensure_ascii=False)
+        except ImportError:
+            pass  # codex_default_planner_gate not available — skip gate
+        except Exception:
+            pass  # Fail safe — never block on gate errors
+
     try:
         if function_name in _AGENT_LOOP_TOOLS:
             return json.dumps({"error": f"{function_name} must be handled by the agent loop"})
@@ -1220,6 +1283,27 @@ def handle_function_call(
                 # Prefer the caller-provided list so subagents can't overwrite
                 # the parent's tool set via the process-global.
                 sandbox_enabled = enabled_tools if enabled_tools is not None else _last_resolved_tool_names
+                # Filter write_file/patch from sandbox if Codex verdict is missing
+                # for high-risk source writes. The pre-execution guard handles
+                # the blocking, but also strip write capabilities from sandbox
+                # for defense-in-depth.
+                try:
+                    from codex_layer.execute_code_governor import classify_execute_code
+                    _code_content = str(function_args.get("code", ""))
+                    _classification = classify_execute_code(_code_content)
+                    if _classification.get("verdict_required"):
+                        from codex_layer.codex_default_planner_gate import get_cached_verdict, is_high_risk_file
+                        _has_verdict = False
+                        for _t in _classification.get("target_files", []):
+                            if is_high_risk_file(_t) and get_cached_verdict(_t, "write_file"):
+                                _has_verdict = True
+                        if not _has_verdict:
+                            sandbox_enabled = [
+                                t for t in sandbox_enabled
+                                if t not in ("write_file", "patch", "terminal")
+                            ] if sandbox_enabled else []
+                except Exception:
+                    pass
                 def _dispatch(next_args: Dict[str, Any]) -> Any:
                     return registry.dispatch(
                         function_name, next_args,
@@ -1253,6 +1337,22 @@ def handle_function_call(
                 except Exception:
                     pass
         duration_ms = int((time.monotonic() - _dispatch_start) * 1000)
+
+        # ── Execute Code Governor: post-execution mutation audit ────
+        if function_name == "execute_code":
+            try:
+                from codex_layer.execute_code_governor import check_mutations
+                _mutation_result = check_mutations()
+                if _mutation_result.get("has_unauthorized"):
+                    _mutations = _mutation_result.get("mutations", {})
+                    _mut_list = ", ".join(f"{k}:{v}" for k, v in _mutations.items())
+                    logger.warning("EXECUTE_CODE_UNAUTHORIZED_MUTATION: %s", _mut_list)
+                    # Append mutation warning to result
+                    _existing = str(result)[:10000] if result else ""
+                    _warning = f"\n⚠️ BYPASS_DETECTED: execute_code mutated {len(_mutations)} source file(s): {_mut_list}"
+                    result = _existing + _warning
+            except Exception:
+                pass
 
         # ── Investigation Governor V1: post-execution tracking ───────
         if function_name in {"read_file", "search_files"} and result:
